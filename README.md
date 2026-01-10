@@ -12,6 +12,9 @@ Bu proje, oteller için geliştirilmiş, yüksek performanslı ve güvenli bir m
 -   **Toplu İşlemler**: Çoklu dosya yükleme, toplu silme, kategoriye taşıma ve toplu seçim araçları.
 -   **Performans**: Görsel listelerinde **Lazy Loading** (Tembel Yükleme) zorunlu tutulmuştur.
 -   **Atomic İşlemler**: Veritabanı ve Storage işlemleri senkronize çalışır; biri başarısız olursa diğeri geri alınır (Rollback).
+-   **Etiket Sistemi**: Görsellere etiket ekleme ve yönetme.
+-   **Gelişmiş Filtreleme**: Aynı anda birden fazla kategori seçimi.
+-   **Metadata Analizi**: Yüklenen görsellerin boyut ve format bilgilerinin otomatik saklanması.
 
 ## 🛠 Teknolojiler
 

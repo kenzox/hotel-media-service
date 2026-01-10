@@ -4,6 +4,7 @@ import { UploadZone } from '../components/media/UploadZone';
 import { MediaGrid } from '../components/media/MediaGrid';
 import { FilterBar } from '../components/media/FilterBar';
 import { CategoryManager } from '../components/media/CategoryManager';
+import { TagManager } from '../components/media/TagManager';
 import { Alert } from '../components/common/Alert';
 import { Spinner } from '../components/common/Spinner';
 import { Button } from '../components/common/Button';
@@ -11,9 +12,12 @@ import { Button } from '../components/common/Button';
 export const MediaGallery: React.FC = () => {
     const {
         images,
+        allImages,
         categories,
-        selectedCategory,
-        setSelectedCategory,
+        selectedCategoryIds,
+        selectedTag,
+        setSelectedTag,
+        toggleCategoryFilter,
         addCategory,
         deleteCategory,
 
@@ -32,8 +36,14 @@ export const MediaGallery: React.FC = () => {
         clearSelection,
         bulkDelete,
         bulkMove,
-        updateCategory
+        updateCategory,
+        addTag,
+        removeTag,
+        deleteTagGlobal
     } = useMediaLibrary();
+
+    const isSingleCategorySelected = selectedCategoryIds.size === 1 && !selectedCategoryIds.has('all');
+    const activeCategory = isSingleCategorySelected ? Array.from(selectedCategoryIds)[0] : null;
 
     return (
         <div className="container mx-auto px-4 py-8">
@@ -57,14 +67,23 @@ export const MediaGallery: React.FC = () => {
                             onDeleteCategory={deleteCategory}
                         />
                     </div>
+
+                    <div className="bg-white p-4 rounded-lg shadow-sm border">
+                        <TagManager
+                            images={allImages}
+                            selectedTag={selectedTag}
+                            onSelectTag={setSelectedTag}
+                            onDeleteTagGlobally={deleteTagGlobal}
+                        />
+                    </div>
                 </div>
 
                 {/* Right Column: Gallery */}
                 <div className="lg:col-span-2">
                     <FilterBar
                         categories={categories}
-                        selectedCategory={selectedCategory}
-                        onSelectCategory={setSelectedCategory}
+                        selectedCategoryIds={selectedCategoryIds}
+                        onToggleCategory={toggleCategoryFilter}
                     />
 
                     {error && <Alert type="error" message={error} />}
@@ -99,15 +118,31 @@ export const MediaGallery: React.FC = () => {
                                     ))}
                                 </select>
 
-                                {selectedImageIds.size === 1 && selectedCategory !== 'all' && selectedCategory !== 'uncategorized' && (
+                                {selectedImageIds.size > 0 && (
+                                    <Button
+                                        variant="secondary"
+                                        className="text-sm px-3 py-1"
+                                        onClick={() => {
+                                            const tag = prompt('Enter tag to add:');
+                                            if (tag) {
+                                                selectedImageIds.forEach(id => addTag(id, tag));
+                                                clearSelection();
+                                            }
+                                        }}
+                                    >
+                                        Add Tag
+                                    </Button>
+                                )}
+
+                                {selectedImageIds.size === 1 && isSingleCategorySelected && activeCategory && activeCategory !== 'uncategorized' && (
                                     <Button
                                         variant="secondary"
                                         className="text-sm px-3 py-1"
                                         onClick={() => {
                                             const imageId = Array.from(selectedImageIds)[0];
                                             const image = images.find(img => img.id === imageId);
-                                            if (image) {
-                                                updateCategory(selectedCategory, { thumbnail_url: image.public_url });
+                                            if (image && activeCategory) {
+                                                updateCategory(activeCategory, { thumbnail_url: image.public_url });
                                                 alert('Category thumbnail updated!');
                                                 clearSelection();
                                             }
@@ -138,6 +173,7 @@ export const MediaGallery: React.FC = () => {
                                 onDelete={deleteImage}
                                 selectedIds={selectedImageIds}
                                 onToggleSelection={toggleSelection}
+                                onRemoveTag={removeTag}
                             />
                         )
                     )}
@@ -148,7 +184,7 @@ export const MediaGallery: React.FC = () => {
             <div className="mt-12 p-4 bg-gray-50 border rounded text-xs font-mono h-40 overflow-auto">
                 <h4 className="font-bold mb-2 uppercase text-gray-500">Developer Preview (Filtered)</h4>
                 <div className="mb-2 text-gray-400">
-                    Filter: {selectedCategory} | Count: {images.length}
+                    Filter: {Array.from(selectedCategoryIds).join(', ')} | Count: {images.length}
                 </div>
                 <pre>{JSON.stringify(images, null, 2)}</pre>
             </div>

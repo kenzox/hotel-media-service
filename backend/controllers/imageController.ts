@@ -13,6 +13,8 @@ interface ImageRecord {
     public_url: string;
     display_order: number;
     created_at?: string;
+    tags?: string[];
+    metadata?: Record<string, any>;
 }
 
 
@@ -53,8 +55,18 @@ export const uploadImage = async (req: AuthenticatedRequest, res: Response): Pro
         return;
     }
 
-    const { category_id } = req.body;
+    const { category_id, tags } = req.body;
     const hotel_id = req.user.id;
+    let parsedTags: string[] = [];
+
+    if (tags) {
+        try {
+            parsedTags = JSON.parse(tags);
+        } catch (e) {
+            // If it's single string or direct array from some clients
+            parsedTags = Array.isArray(tags) ? tags : [tags];
+        }
+    }
 
     // Generate safe filename using UUID
     const safeFilename = `${uuidv4()}.webp`;
@@ -81,19 +93,27 @@ export const uploadImage = async (req: AuthenticatedRequest, res: Response): Pro
 
         // 1. Optimize Image
         let buffer: Buffer;
-        try {
-            buffer = await sharp(req.file.buffer)
-                .rotate()
-                .resize({ width: 2000, withoutEnlargement: true })
-                .webp({ quality: 80 })
-                .toBuffer();
-        } catch (sharpError) {
-            console.error('Sharp Error:', sharpError);
-            res.status(400).json({ error: 'Image processing failed. Invalid image data.' });
-            return;
-        }
 
-        // 2. Upload to Storage
+        const imagePipeline = sharp(req.file.buffer)
+            .rotate() // Auto-rotate based on EXIF
+            .resize({ width: 2000, withoutEnlargement: true })
+            .webp({ quality: 80 });
+
+        buffer = await imagePipeline.toBuffer();
+
+        const meta = await sharp(buffer).metadata();
+
+        // Generate basic metadata object
+        const imageMetadata = {
+            width: meta.width,
+            height: meta.height,
+            format: meta.format,
+            size: meta.size,
+            original_name: req.file.originalname,
+            mimetype: req.file.mimetype
+        };
+
+        // 2. Upload to Storage (Moved inside try block scope to access buffer/meta easily)
         const { error: storageError } = await supabase.storage
             .from('hotel-media')
             .upload(storagePath, buffer, {
@@ -110,13 +130,27 @@ export const uploadImage = async (req: AuthenticatedRequest, res: Response): Pro
         // 3. Insert into Database
         const publicUrlData = supabase.storage.from('hotel-media').getPublicUrl(storagePath);
 
+        // Find max display_order
+        const { data: maxOrderData } = await supabase
+            .from('images')
+            .select('display_order')
+            .eq('hotel_id', hotel_id)
+            .eq('category_id', category_id || null) // Use 'is' null if Supabase supports it, but .eq works for null in some versions or we might need filter
+            .order('display_order', { ascending: false })
+            .limit(1)
+            .single();
+
+        const nextOrder = (maxOrderData?.display_order ?? 0) + 1;
+
         // Type-safe insertion
         const newImage: Partial<ImageRecord> = {
             hotel_id: hotel_id,
             category_id: category_id || null,
             storage_path: storagePath,
             public_url: publicUrlData.data.publicUrl,
-            // display_order defaults to 0 in database
+            display_order: nextOrder,
+            tags: parsedTags,
+            metadata: imageMetadata
         };
 
         const { data: dbData, error: dbError } = await supabase
@@ -289,10 +323,20 @@ export const bulkUpdateImages = async (req: AuthenticatedRequest, res: Response)
         return;
     }
 
+    // Explicitly allow tags update
+    const allowedUpdates: any = {};
+    if (updates.category_id !== undefined) allowedUpdates.category_id = updates.category_id;
+    if (updates.tags !== undefined) allowedUpdates.tags = updates.tags;
+
+    if (Object.keys(allowedUpdates).length === 0) {
+        res.status(400).json({ error: 'No valid fields to update' });
+        return;
+    }
+
     try {
         const { error } = await supabase
             .from('images')
-            .update(updates)
+            .update(allowedUpdates)
             .in('id', ids)
             .eq('hotel_id', hotel_id);
 
@@ -336,19 +380,27 @@ export const reorderImages = async (req: AuthenticatedRequest, res: Response): P
         // Not: Çok sayıda resim için bu yavaş olabilir, ancak tipik bir galeri sayfası için (örn: 50 resim) kabul edilebilir.
         // Daha iyi bir yöntem: SQL function (RPC) çağırmak.
 
-        const updates = orderedIds.map((id, index) => ({
-            id,
-            hotel_id, // Add hotel_id for security
-            display_order: index
-        }));
+        // Efficiently update sequentially or via Promise.all
+        // Using Promise.all with individual updates is safer than upsert for partial updates
+        // and avoids "missing non-nullable fields" error.
 
-        const { error } = await supabase
-            .from('images')
-            .upsert(updates, { onConflict: 'id' });
 
-        if (error) {
-            console.error('Order Update Error:', error);
-            res.status(500).json({ error: 'Could not save order', details: error.message });
+
+        // We assume success if no exception thrown by Promise.all (though supabase call inside map doesn't throw by default unless we check error)
+        // Correct approach with error checking:
+        const results = await Promise.all(orderedIds.map((id, index) =>
+            supabase
+                .from('images')
+                .update({ display_order: index })
+                .eq('id', id)
+                .eq('hotel_id', hotel_id)
+        ));
+
+        const hasError = results.some(r => r.error);
+
+        if (hasError) {
+            console.error('Order Update Error: Some updates failed');
+            res.status(500).json({ error: 'Could not save order completely' });
             return;
         }
 

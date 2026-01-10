@@ -7,6 +7,13 @@ export interface ImageRecord {
     public_url: string;
     display_order: number;
     created_at?: string;
+    metadata?: {
+        width: number;
+        height: number;
+        format: string;
+        size: number;
+        [key: string]: any;
+    };
 }
 
 export interface CategoryRecord {

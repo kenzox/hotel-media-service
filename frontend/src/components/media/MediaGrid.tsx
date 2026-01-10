@@ -20,7 +20,14 @@ import type { ImageRecord } from '../../types';
 import { Button } from '../common/Button';
 
 // Sortable Item Component
-const SortableMediaItem = ({ id, image, onDelete, isSelected, onToggle }: { id: string, image: ImageRecord, onDelete: (id: string) => void, isSelected: boolean, onToggle: (id: string) => void }) => {
+const SortableMediaItem = ({ id, image, onDelete, isSelected, onToggle, onRemoveTag }: {
+    id: string,
+    image: ImageRecord,
+    onDelete: (id: string) => void,
+    isSelected: boolean,
+    onToggle: (id: string) => void,
+    onRemoveTag: (id: string, tag: string) => void
+}) => {
     const {
         attributes,
         listeners,
@@ -59,6 +66,23 @@ const SortableMediaItem = ({ id, image, onDelete, isSelected, onToggle }: { id: 
                 />
             </div>
 
+            {/* Tags Overlay */}
+            {image.tags && image.tags.length > 0 && (
+                <div className="absolute bottom-0 left-0 right-0 p-2 flex flex-wrap gap-1 z-10 pointer-events-none">
+                    {image.tags.map(tag => (
+                        <span key={tag} className="bg-white/90 text-indigo-800 text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1 shadow-sm pointer-events-auto">
+                            {tag}
+                            <button
+                                onClick={(e) => { e.stopPropagation(); onRemoveTag(id, tag); }}
+                                className="hover:text-red-600 font-bold leading-none"
+                            >
+                                ×
+                            </button>
+                        </span>
+                    ))}
+                </div>
+            )}
+
             {/* Overlay Actions on Hover */}
             <div className={`absolute inset-0 bg-black transition-all flex justify-center items-center ${isSelected ? 'bg-opacity-10 opacity-100' : 'bg-opacity-0 opacity-0 group-hover:bg-opacity-40 group-hover:opacity-100'}`}>
                 {/* Show delete button only if not selected (or always) */}
@@ -85,9 +109,10 @@ interface MediaGridProps {
     onDelete: (id: string) => void;
     selectedIds: Set<string>;
     onToggleSelection: (id: string) => void;
+    onRemoveTag: (id: string, tag: string) => void;
 }
 
-export const MediaGrid: React.FC<MediaGridProps> = ({ images, onReorder, onDelete, selectedIds, onToggleSelection }) => {
+export const MediaGrid: React.FC<MediaGridProps> = ({ images, onReorder, onDelete, selectedIds, onToggleSelection, onRemoveTag }) => {
     const sensors = useSensors(
         useSensor(PointerSensor, {
             activationConstraint: {
@@ -128,6 +153,7 @@ export const MediaGrid: React.FC<MediaGridProps> = ({ images, onReorder, onDelet
                             onDelete={onDelete}
                             isSelected={selectedIds.has(img.id)}
                             onToggle={onToggleSelection}
+                            onRemoveTag={onRemoveTag}
                         />
                     ))}
                 </div>
