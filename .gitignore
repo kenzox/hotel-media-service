@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Environment Variables
+.env
+.env.*.local
+!.env.example
+
+# Build Outputs
+dist/
+build/
+coverage/
+
+# System Files
+.DS_Store
+.vscode/
+.idea/
+*.log
+
+# Framework Specific
+.next/
+out/
