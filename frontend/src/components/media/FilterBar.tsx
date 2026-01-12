@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from '../common/Button';
+
 import type { CategoryRecord } from '../../types';
 
 interface FilterBarProps {
