@@ -7,11 +7,11 @@ export const mediaService = {
         return data.sort((a, b) => a.display_order - b.display_order);
     },
 
-    uploadImage: async (file: File, categoryId?: string): Promise<UploadResponse> => {
+    uploadImage: async (file: File, categoryIds?: string[]): Promise<UploadResponse> => {
         const formData = new FormData();
         formData.append('image', file);
-        if (categoryId) {
-            formData.append('category_id', categoryId);
+        if (categoryIds && categoryIds.length > 0) {
+            formData.append('category_ids', JSON.stringify(categoryIds));
         }
 
         const { data } = await apiClient.post<UploadResponse>('/images', formData, {
@@ -26,10 +26,10 @@ export const mediaService = {
         await apiClient.delete(`/images/${id}`);
     },
 
-    updateOrder: async (images: ImageRecord[]): Promise<void> => {
+    updateOrder: async (images: ImageRecord[], categoryId: string): Promise<void> => {
         // Send new order to backend
         const orderedIds = images.map(i => i.id);
-        await apiClient.put('/images/reorder', { orderedIds });
+        await apiClient.put('/images/reorder', { orderedIds, categoryId });
     },
 
     bulkDelete: async (ids: string[]): Promise<void> => {
@@ -38,5 +38,9 @@ export const mediaService = {
 
     bulkUpdate: async (ids: string[], updates: Partial<ImageRecord>): Promise<void> => {
         await apiClient.patch('/images/bulk-update', { ids, updates });
+    },
+
+    bulkAddCategories: async (ids: string[], categoryIds: string[]): Promise<void> => {
+        await apiClient.post('/images/bulk-add-categories', { ids, categoryIds });
     }
 };

@@ -6,7 +6,7 @@ import type { CategoryRecord } from '../../types';
 interface CategoryManagerProps {
     categories: CategoryRecord[];
     onAddCategory: (name: string) => Promise<boolean>;
-    onDeleteCategory: (id: string) => Promise<void>;
+    onDeleteCategory: (id: string) => void;
 }
 
 export const CategoryManager: React.FC<CategoryManagerProps> = ({ categories, onAddCategory, onDeleteCategory }) => {
@@ -30,9 +30,9 @@ export const CategoryManager: React.FC<CategoryManagerProps> = ({ categories, on
 
     return (
         <div className="mb-4">
-            <div className="flex justify-between items-center mb-2">
-                <h3 className="text-md font-semibold text-gray-700">Categories</h3>
-                <Button onClick={() => setIsOpen(!isOpen)} variant="secondary" className="text-xs">
+            <div className="flex justify-between items-center mb-6">
+                <h3 className="text-lg font-bold text-gray-800">Categories</h3>
+                <Button onClick={() => setIsOpen(!isOpen)} variant="secondary" className="text-sm px-4 py-2 border border-gray-300 shadow-sm hover:shadow-md transition-all">
                     {isOpen ? 'Close' : 'Manage Categories'}
                 </Button>
             </div>

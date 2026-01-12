@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2024-01-12
+
+### Added
+- **UI Enhancements**:
+    - **Unified Upload**: Merged category selection toggles directly into the `UploadZone` for a smoother workflow.
+    - **Drag & Drop**: Added full drag-and-drop file upload support.
+    - **Optimization Badge**: Added "Auto-optimized for Web" indicator to the upload area.
+    - **Rich Empty State**: Added a friendly illustration and action button when a category has no images.
+- **Tag Improvements**:
+    - **Tag List**: Added a dedicated, scrollable tag filter bar immediately below the menu.
+    - **Visibility**: Moved tags from covering the image to a clean white bar below each image card.
+- **Error Handling**:
+    - **Detailed Errors**: Frontend now explicitly renders detailed error messages from backend (e.g., "File too large") instead of generic failures.
+    - **Visibility**: Error messages are displayed inline with text wrapping for better readability.
+
+### Changed
+- **Menu Design**: Redesigned the Category Filter Bar into a segmented control style with integrated thumbnails.
+- **Grid Layout**: Tweaked grid responsiveness and spacing. Verified square aspect ratio for consistency.
+- **Upload Feedback**: Improved the upload progress and status indicators.
+
 ## [Unreleased] - 2024-01-10
 
 ### Added

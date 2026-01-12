@@ -7,10 +7,12 @@ interface TagManagerProps {
     selectedTag: string | null;
     onSelectTag: (tag: string | null) => void;
     onDeleteTagGlobally: (tag: string) => void;
+    onAddTagGlobally?: (tag: string) => void;
 }
 
-export const TagManager: React.FC<TagManagerProps> = ({ images, selectedTag, onSelectTag, onDeleteTagGlobally }) => {
+export const TagManager: React.FC<TagManagerProps> = ({ images, selectedTag, onSelectTag, onDeleteTagGlobally, onAddTagGlobally }) => {
     const [isOpen, setIsOpen] = useState(false);
+    const [newTag, setNewTag] = useState('');
 
     // Calculate tag counts from ALL images (not just filtered ones if passed allImages)
     // Assuming 'images' passed here is 'allImages' from useMediaLibrary
@@ -28,14 +30,22 @@ export const TagManager: React.FC<TagManagerProps> = ({ images, selectedTag, onS
 
     const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]);
 
+    const handleAddTag = () => {
+        if (!newTag.trim()) return;
+        onAddTagGlobally?.(newTag.trim());
+        setNewTag('');
+    };
+
     if (!isOpen) {
         return (
-            <div className="mb-6">
-                <Button variant="secondary" onClick={() => setIsOpen(true)} className="text-sm">
+            <div className="flex justify-between items-center mb-6">
+                <h3 className="text-lg font-bold text-gray-800">Tags</h3>
+                <Button variant="secondary" onClick={() => setIsOpen(true)} className="text-sm px-4 py-2 border border-gray-300 shadow-sm hover:shadow-md transition-all">
                     Manage Tags ({sortedTags.length})
                 </Button>
             </div>
         );
+
     }
 
     return (
@@ -44,6 +54,20 @@ export const TagManager: React.FC<TagManagerProps> = ({ images, selectedTag, onS
                 <h3 className="text-lg font-semibold text-gray-700">Tag Manager</h3>
                 <Button variant="secondary" onClick={() => setIsOpen(false)} className="text-xs">
                     Close
+                </Button>
+            </div>
+
+            <div className="flex gap-2 mb-4">
+                <input
+                    type="text"
+                    value={newTag}
+                    onChange={(e) => setNewTag(e.target.value)}
+                    placeholder="New tag..."
+                    className="flex-1 text-sm border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                    onKeyDown={(e) => e.key === 'Enter' && handleAddTag()}
+                />
+                <Button onClick={handleAddTag} disabled={!newTag.trim()} className="text-xs px-3 py-1">
+                    Add
                 </Button>
             </div>
 

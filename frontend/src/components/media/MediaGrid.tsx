@@ -3,7 +3,8 @@ import {
     DndContext,
     closestCenter,
     KeyboardSensor,
-    PointerSensor,
+    MouseSensor,
+    TouchSensor,
     useSensor,
     useSensors,
     type DragEndEvent
@@ -47,57 +48,63 @@ const SortableMediaItem = ({ id, image, onDelete, isSelected, onToggle, onRemove
             style={style}
             {...attributes}
             {...listeners}
-            className={`group relative aspect-square bg-gray-100 rounded-lg overflow-hidden shadow-sm hover:shadow-md transition-shadow ${isSelected ? 'ring-2 ring-indigo-600' : ''}`}
+            className={`group relative bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow flex flex-col ${isSelected ? 'ring-2 ring-indigo-600' : ''}`}
         >
-            <img
-                src={image.public_url}
-                alt="Hotel Media"
-                loading="lazy"
-                className="w-full h-full object-cover"
-            />
-
-            {/* Selection Checkbox (Top Left) */}
-            <div className="absolute top-2 left-2 z-10" onPointerDown={(e) => e.stopPropagation()}>
-                <input
-                    type="checkbox"
-                    checked={isSelected}
-                    onChange={() => onToggle(id)}
-                    className="w-5 h-5 text-indigo-600 rounded focus:ring-indigo-500 cursor-pointer shadow-sm"
+            <div className="relative aspect-square overflow-hidden rounded-t-lg bg-gray-100">
+                <img
+                    src={image.public_url}
+                    alt="Hotel Media"
+                    loading="lazy"
+                    className="w-full h-full object-cover"
                 />
+
+                {/* Selection Checkbox (Top Left) */}
+                <div className="absolute top-2 left-2 z-10" onPointerDown={(e) => e.stopPropagation()}>
+                    <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => onToggle(id)}
+                        className="w-5 h-5 text-indigo-600 rounded focus:ring-indigo-500 cursor-pointer shadow-sm"
+                    />
+                </div>
+
+                {/* Overlay Actions on Hover */}
+                <div className={`absolute inset-0 bg-black transition-all flex justify-center items-center ${isSelected ? 'bg-opacity-10 opacity-100' : 'bg-opacity-0 opacity-0 group-hover:bg-opacity-40 group-hover:opacity-100'}`}>
+                    {/* Show delete button only if not selected (or always) */}
+                    {!isSelected && (
+                        <Button
+                            variant="danger"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onDelete(image.id);
+                            }}
+                            className="text-xs px-2 py-1"
+                        >
+                            Delete
+                        </Button>
+                    )}
+                </div>
             </div>
 
-            {/* Tags Overlay */}
-            {image.tags && image.tags.length > 0 && (
-                <div className="absolute bottom-0 left-0 right-0 p-2 flex flex-wrap gap-1 z-10 pointer-events-none">
-                    {image.tags.map(tag => (
-                        <span key={tag} className="bg-white/90 text-indigo-800 text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1 shadow-sm pointer-events-auto">
-                            {tag}
-                            <button
-                                onClick={(e) => { e.stopPropagation(); onRemoveTag(id, tag); }}
-                                className="hover:text-red-600 font-bold leading-none"
-                            >
-                                ×
-                            </button>
-                        </span>
-                    ))}
+            {/* Footer with Tags (Below Image) */}
+            <div className="p-2 min-h-[40px] bg-white rounded-b-lg">
+                <div className="flex flex-wrap gap-1">
+                    {image.tags && image.tags.length > 0 ? (
+                        image.tags.map(tag => (
+                            <span key={tag} className="bg-gray-100 text-gray-700 text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1 border border-gray-200">
+                                {tag}
+                                <button
+                                    onClick={(e) => { e.stopPropagation(); onRemoveTag(id, tag); }}
+                                    className="hover:text-red-600 font-bold leading-none text-gray-400"
+                                >
+                                    ×
+                                </button>
+                            </span>
+                        ))
+                    ) : (
+                        <span className="text-[10px] text-gray-300 italic">No tags</span>
+                    )}
                 </div>
-            )}
-
-            {/* Overlay Actions on Hover */}
-            <div className={`absolute inset-0 bg-black transition-all flex justify-center items-center ${isSelected ? 'bg-opacity-10 opacity-100' : 'bg-opacity-0 opacity-0 group-hover:bg-opacity-40 group-hover:opacity-100'}`}>
-                {/* Show delete button only if not selected (or always) */}
-                {!isSelected && (
-                    <Button
-                        variant="danger"
-                        onClick={(e) => {
-                            e.stopPropagation(); // Prevent drag on click
-                            onDelete(image.id);
-                        }}
-                        className="text-xs px-2 py-1"
-                    >
-                        Delete
-                    </Button>
-                )}
             </div>
         </div>
     );
@@ -114,9 +121,15 @@ interface MediaGridProps {
 
 export const MediaGrid: React.FC<MediaGridProps> = ({ images, onReorder, onDelete, selectedIds, onToggleSelection, onRemoveTag }) => {
     const sensors = useSensors(
-        useSensor(PointerSensor, {
+        useSensor(MouseSensor, {
             activationConstraint: {
-                distance: 8,
+                distance: 10,
+            },
+        }),
+        useSensor(TouchSensor, {
+            activationConstraint: {
+                delay: 250,
+                tolerance: 5,
             },
         }),
         useSensor(KeyboardSensor, {
@@ -127,10 +140,12 @@ export const MediaGrid: React.FC<MediaGridProps> = ({ images, onReorder, onDelet
     const handleDragEnd = (event: DragEndEvent) => {
         const { active, over } = event;
 
-        if (active.id !== over?.id) {
-            const oldIndex = images.findIndex((i) => i.id === active.id);
-            const newIndex = images.findIndex((i) => i.id === over?.id);
-            onReorder(arrayMove(images, oldIndex, newIndex));
+        if (over && active.id !== over.id) {
+            const oldIndex = images.findIndex((img) => img.id === active.id);
+            const newIndex = images.findIndex((img) => img.id === over.id);
+
+            const newOrder = arrayMove(images, oldIndex, newIndex);
+            onReorder(newOrder);
         }
     };
 
@@ -141,17 +156,17 @@ export const MediaGrid: React.FC<MediaGridProps> = ({ images, onReorder, onDelet
             onDragEnd={handleDragEnd}
         >
             <SortableContext
-                items={images.map(i => i.id)}
+                items={images.map(img => img.id)}
                 strategy={rectSortingStrategy}
             >
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                    {images.map((img) => (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                    {images.map((image) => (
                         <SortableMediaItem
-                            key={img.id}
-                            id={img.id}
-                            image={img}
+                            key={image.id}
+                            id={image.id}
+                            image={image}
                             onDelete={onDelete}
-                            isSelected={selectedIds.has(img.id)}
+                            isSelected={selectedIds.has(image.id)}
                             onToggle={onToggleSelection}
                             onRemoveTag={onRemoveTag}
                         />

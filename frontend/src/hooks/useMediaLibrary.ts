@@ -34,26 +34,44 @@ export const useMediaLibrary = () => {
         }
     }, []);
 
-    const uploadFile = async (file: File) => {
+    const uploadFile = async (file: File, customCategoryIds?: string[]) => {
         setIsLoading(true);
         setError(null);
         try {
             // Determine category to upload to:
-            // If exactly one category is selected (and not 'all'), use it.
-            // Otherwise undefined (uncategorized).
-            let targetCategory: string | undefined = undefined;
-            if (selectedCategoryIds.size === 1 && !selectedCategoryIds.has('all')) {
-                targetCategory = Array.from(selectedCategoryIds)[0];
+            let targetCategoryIds: string[] = customCategoryIds || [];
+            if (!customCategoryIds && selectedCategoryIds.size > 0 && !selectedCategoryIds.has('all')) {
+                // If 'uncategorized' is selected, we don't send it as a category ID (backend handles empty as uncategorized)
+                // Filter out 'uncategorized' string from IDs to send actual UUIDs
+                targetCategoryIds = Array.from(selectedCategoryIds).filter(id => id !== 'uncategorized');
             }
 
-            await mediaService.uploadImage(file, targetCategory);
+            await mediaService.uploadImage(file, targetCategoryIds);
             await fetchData();
             return { success: true };
         } catch (err: any) {
-            const msg = err.response?.data?.error || 'Upload failed';
+            let msg = 'Upload failed';
+            if (err.response) {
+                const data = err.response.data;
+                // Prioritize backend-provided error messages
+                if (data && typeof data === 'object') {
+                    if (data.error && data.details) {
+                        msg = `${data.error}: ${data.details}`;
+                    } else {
+                        msg = data.error || data.details || data.message || JSON.stringify(data);
+                    }
+                }
+                // Fallback to status text if no JSON body
+                if ((!msg || msg === '{}') && err.response.statusText) {
+                    msg = `${err.response.status} ${err.response.statusText}`;
+                }
+            } else if (err.message) {
+                msg = err.message;
+            }
+
             setError(`Upload Error: ${msg}`);
             console.error('File Upload Error:', err);
-            return { success: false, error: err };
+            return { success: false, error: msg };
         } finally {
             setIsLoading(false);
         }
@@ -75,7 +93,6 @@ export const useMediaLibrary = () => {
     };
 
     const deleteCategory = async (id: string) => {
-        if (!confirm('Are you sure? Images in this category will become "Uncategorized".')) return;
 
         const previousCategories = categories;
         setCategories(categories.filter(c => c.id !== id));
@@ -100,6 +117,16 @@ export const useMediaLibrary = () => {
         const previousImages = images;
         setImages(images.filter(img => img.id !== id));
 
+        // Optimistic: Check if this image was a thumbnail
+        const deletedImage = images.find(img => img.id === id);
+        if (deletedImage?.public_url) {
+            setCategories(prev => prev.map(cat =>
+                cat.thumbnail_url === deletedImage.public_url
+                    ? { ...cat, thumbnail_url: null } // or a default if we had one
+                    : cat
+            ));
+        }
+
         try {
             await mediaService.deleteImage(id);
             console.log("Image successfully deleted:", id);
@@ -118,97 +145,32 @@ export const useMediaLibrary = () => {
             return;
         }
 
+        const activeCategoryId = Array.from(selectedCategoryIds)[0];
+        if (activeCategoryId === 'uncategorized') return;
+
         const previousImages = [...images];
 
-        // Merge the new order of the filtered subset into the main images array
-        // We need to keep the relative positions of the moved images? 
-        // Or simply replace the items in the main array with the items from newOrder, 
-        // but 'images' isn't sorted by display_order by default? 
-        // Actually, 'images' IS sorted by backend.
-        // But if we only reorder a subset, what happens to the global list?
-        // The global list order matters less if we only ever view filtered lists in specific order.
-        // However, we must ensure we don't LOSE images.
+        // Optimistic UI Update:
+        // We need to update the `display_order` within the `categories` array of the affected images
+        const newImages = images.map(img => {
+            const matchingNewItem = newOrder.find(item => item.id === img.id);
+            if (matchingNewItem) {
+                const updatedCategories = (img.categories || []).map(c => {
+                    if (c.id === activeCategoryId) {
+                        const idx = newOrder.findIndex(x => x.id === img.id);
+                        return { ...c, display_order: idx };
+                    }
+                    return c;
+                });
+                return { ...img, categories: updatedCategories };
+            }
+            return img;
+        });
 
-        // Strategy: 
-        // 1. Identify IDs involved in the reorder (the filtered subset).
-        // 2. Create a new full image list where those specific IDs are replaced/reordered.
-        // BUT, simply replacing objects isn't enough, the ORDER in the array matters for UI rendering if 'all' is selected.
-        // If we reorder category A, and then switch to 'All', should category A's images appear in that new order relative to each other? Yes.
-
-        // Simple approach:
-        // Construct the new image list by:
-        // - Taking all images NOT in the subset.
-        // - Appending the new ordered subset? NO, that messes up interleaving.
-
-        // Better approach:
-        // We are replacing the subset of images that match the filter.
-        // Since we are inside a specific category view, we know exactly which images are being reordered.
-        // We can just iterate through `images` and if an image belongs to the current category, we pick the next one from `newOrder`?
-        // No, `images` might contain images from other categories interspersed if sort was by date.
-
-        // Wait, `filteredImages` IS the subset. `newOrder` IS that subset reordered.
-        // We want to update `images` such that the images in `newOrder` are updated (e.g. display_order updated)
-        // AND their relative positions in the `images` array reflect this new order?
-        // Actually, `filteredImages` depends on `images` state.
-
-        // If we just mapped `images` to update `display_order` property, that handles the data.
-        // BUT the visual order in `filteredImages` comes from `images.filter(...)`.
-        // `images` is strictly the array from DB.
-        // If DB returns sorted by `display_order`, then `images` is sorted by `display_order`.
-        // So we need to update `images` array to reflect the new sort order.
-
-        // Correct Logic:
-        // 1. We have `images` (global).
-        // 2. We have `newOrder` (subset, correct order).
-        // 3. We want a new global `images` array where the subset items appear in the order of `newOrder`.
-        //    AND other items keep their relative positions?
-
-        // Actually, since we only reorder within a category, it implies `display_order` is scoped to category (or global?).
-        // DB Schema: `display_order` is integer.
-        // If we change `display_order` values in DB, the next fetch will return them sorted.
-        // For optimistic UI, we just need to ensure `filteredImages` returns the new order.
-        // Since `filteredImages` is `images.filter(...)`, `images` array order matters if the filer preserves it.
-        // So we should construct a new `images` array.
-
-        // Let's assume we want to Replace the matching items in `images` with the items from `newOrder`,
-        // effectively re-inserting them in the correct relative processing.
-
-        // Simplest Robust Fix:
-        // Remove all items belonging to the active category from `images`.
-        // Insert `newOrder` items into `images`? 
-        // This changes global interleaving.
-
-        // Let's look at `filteredImages`: it returns `images.filter(...)`. Arrays verify order.
-        // So `images` MUST be sorted correctly for `filteredImages` to be sorted correctly.
-
-        // Algo:
-        // 1. Filter `images` to keep only those NOT in the active category.
-        // 2. Concatenate `newOrder`? 
-        //    If we do this, all images of this category move to the end (or start) of the global list. 
-        //    Is that acceptable? Maybe. 
-        //    But usually we want to preserve "some" structure.
-        //    However, if we are sorting by `display_order`, the backend will return them sorted by `display_order`.
-        //    If `display_order` is global, then yes they move. 
-        //    If scoped to hotel, yes.
-
-        // Let's try: keeping 'other' images, and appending 'newOrder' images. 
-        // This fixes the "lost images" bug.
-
-        const activeCategoryId = Array.from(selectedCategoryIds)[0];
-        const otherImages = images.filter(img => img.category_id !== activeCategoryId);
-        const nextImages = [...otherImages, ...newOrder];
-
-        // Wait, what if we have Uncategorized mixed in?
-        // If we are viewing Category A, we only reorder A.
-        // So `otherImages` are all non-A images.
-        // `newOrder` are all A images.
-        // `nextImages` = non-A + A. All A images move to end.
-        // This is fine for now, and fixes the bug of "losing" non-A images.
-
-        setImages(nextImages);
+        setImages(newImages);
 
         try {
-            await mediaService.updateOrder(newOrder);
+            await mediaService.updateOrder(newOrder, activeCategoryId);
         } catch (err: any) {
             console.error('Order Update Error:', err);
             setError('Could not update order');
@@ -227,12 +189,26 @@ export const useMediaLibrary = () => {
         // 1. Filter by Category
         if (!selectedCategoryIds.has('all')) {
             result = result.filter(img => {
-                if (img.category_id === null) return selectedCategoryIds.has('uncategorized');
-                return selectedCategoryIds.has(img.category_id);
+                if (selectedCategoryIds.has('uncategorized')) {
+                    return !img.categories || img.categories.length === 0;
+                }
+                return img.categories?.some(c => selectedCategoryIds.has(c.id));
             });
+
+            // 2. Sort by Display Order (if single category selected)
+            if (selectedCategoryIds.size === 1) {
+                const activeCatId = Array.from(selectedCategoryIds)[0];
+                if (activeCatId !== 'uncategorized') {
+                    result = [...result].sort((a, b) => {
+                        const orderA = a.categories?.find(c => c.id === activeCatId)?.display_order ?? 0;
+                        const orderB = b.categories?.find(c => c.id === activeCatId)?.display_order ?? 0;
+                        return orderA - orderB;
+                    });
+                }
+            }
         }
 
-        // 2. Filter by Tag
+        // 3. Filter by Tag
         if (selectedTag) {
             result = result.filter(img => img.tags?.includes(selectedTag));
         }
@@ -244,14 +220,10 @@ export const useMediaLibrary = () => {
         const newSet = new Set(selectedCategoryIds);
 
         if (id === 'all') {
-            // If selecting 'all', allow it.
-            // Usually 'all' clears other selections or is exclusive.
-            // Let's make 'all' exclusive.
             setSelectedCategoryIds(new Set(['all']));
             return;
         }
 
-        // If 'all' was previously selected, remove it as we are now selecting specific ones
         if (newSet.has('all')) {
             newSet.delete('all');
         }
@@ -262,7 +234,6 @@ export const useMediaLibrary = () => {
             newSet.add(id);
         }
 
-        // If nothing selected, revert to 'all'
         if (newSet.size === 0) {
             newSet.add('all');
         }
@@ -288,28 +259,25 @@ export const useMediaLibrary = () => {
     };
 
     const selectAll = () => {
-        // Select only those in current filtered view
         const ids = filteredImages.map(img => img.id);
         setSelectedImageIds(new Set(ids));
     };
 
-    const uploadFiles = async (files: File[]) => {
+    const uploadFiles = async (files: File[], customCategoryIds?: string[]) => {
         setIsLoading(true);
         setError(null);
         let successCount = 0;
         let failCount = 0;
 
         try {
-            // Upload sequentially to avoid overloading server (or limited parallel with Promise.all)
-            // Can be parallelized with Promise.allSettled in future.
             for (const file of files) {
                 try {
-                    let targetCategory: string | undefined = undefined;
-                    if (selectedCategoryIds.size === 1 && !selectedCategoryIds.has('all')) {
-                        targetCategory = Array.from(selectedCategoryIds)[0];
+                    let targetCategoryIds: string[] = customCategoryIds || [];
+                    if (!customCategoryIds && selectedCategoryIds.size > 0 && !selectedCategoryIds.has('all')) {
+                        targetCategoryIds = Array.from(selectedCategoryIds).filter(id => id !== 'uncategorized');
                     }
 
-                    await mediaService.uploadImage(file, targetCategory);
+                    await mediaService.uploadImage(file, targetCategoryIds);
                     successCount++;
                 } catch (err) {
                     failCount++;
@@ -330,20 +298,36 @@ export const useMediaLibrary = () => {
 
     const bulkDelete = async () => {
         if (selectedImageIds.size === 0) return;
-        if (!confirm(`Are you sure you want to delete ${selectedImageIds.size} images?`)) return;
 
         const idsToDelete = Array.from(selectedImageIds);
         const previousImages = images;
 
-        // Optimistic UI update
+
         setImages(images.filter(img => !selectedImageIds.has(img.id)));
-        setSelectedImageIds(new Set()); // Clear selection
+
+        // Optimistic: Check for thumbnails in deleted set
+        const deletedPublicUrls = new Set<string>();
+        images.forEach(img => {
+            if (selectedImageIds.has(img.id) && img.public_url) {
+                deletedPublicUrls.add(img.public_url);
+            }
+        });
+
+        if (deletedPublicUrls.size > 0) {
+            setCategories(prev => prev.map(cat =>
+                (cat.thumbnail_url && deletedPublicUrls.has(cat.thumbnail_url))
+                    ? { ...cat, thumbnail_url: null }
+                    : cat
+            ));
+        }
+
+        setSelectedImageIds(new Set());
 
         try {
             await mediaService.bulkDelete(idsToDelete);
         } catch (err: any) {
             console.error('Bulk Delete Error:', err);
-            setImages(previousImages); // Rollback
+            setImages(previousImages);
             setError('Bulk delete operation failed.');
         }
     };
@@ -352,31 +336,34 @@ export const useMediaLibrary = () => {
         if (selectedImageIds.size === 0) return;
 
         const idsToUpdate = Array.from(selectedImageIds);
-        const previousImages = images;
 
-        // Optimistic UI update
-        setImages(images.map(img => {
-            if (selectedImageIds.has(img.id)) {
-                return { ...img, category_id: targetCategoryId };
-            }
-            return img;
-        }));
-
-        // If currrent view is filtered and we move to another category,
-        // those images should disappear from screen (due to filter logic).
-        // This is already handled by `filteredImages` useMemo.
-
-        setSelectedImageIds(new Set()); // Clear selection
+        setSelectedImageIds(new Set());
 
         try {
-            await mediaService.bulkUpdate(idsToUpdate, { category_id: targetCategoryId });
+            await mediaService.bulkUpdate(idsToUpdate, { category_ids: targetCategoryId ? [targetCategoryId] : [] } as any);
+            await fetchData();
         } catch (err: any) {
             console.error('Bulk Move Error:', err);
-            setImages(previousImages); // Rollback
             setError('Bulk move operation failed.');
         }
     };
 
+    const bulkAddCategories = async (categoryIds: string[]) => {
+        if (selectedImageIds.size === 0 || categoryIds.length === 0) return;
+        const ids = Array.from(selectedImageIds);
+
+        // Optimistic update might be complex here because we are appending. 
+        // For simplicity, we'll just wait for refresh.
+
+        try {
+            await mediaService.bulkAddCategories(ids, categoryIds);
+            await fetchData();
+            setSelectedImageIds(new Set()); // Optional: clear selection after action
+        } catch (err: any) {
+            console.error('Bulk Add Categories Error:', err);
+            setError('Bulk add categories failed.');
+        }
+    };
 
     const updateCategory = async (id: string, updates: Partial<CategoryRecord>) => {
         try {
@@ -389,6 +376,44 @@ export const useMediaLibrary = () => {
     };
 
     // Tag Management
+
+    const bulkAddTag = async (tag: string) => {
+        // If selection exists, tag selected. Else tag all filtered.
+        const targetImages = selectedImageIds.size > 0
+            ? images.filter(img => selectedImageIds.has(img.id))
+            : images;
+
+        if (targetImages.length === 0) return;
+
+        const idsToUpdate = targetImages.map(img => img.id);
+
+        // Optimistic
+        setImages(prev => prev.map(img => {
+            if (idsToUpdate.includes(img.id)) {
+                const currentTags = img.tags || [];
+                if (!currentTags.includes(tag)) {
+                    return { ...img, tags: [...currentTags, tag] };
+                }
+            }
+            return img;
+        }));
+
+        try {
+            const updatePromises = idsToUpdate.map(id => {
+                const img = images.find(i => i.id === id);
+                const currentTags = img?.tags || [];
+                const newTags = currentTags.includes(tag) ? currentTags : [...currentTags, tag];
+                return mediaService.bulkUpdate([id], { tags: newTags });
+            });
+            await Promise.all(updatePromises);
+        } catch (err: any) {
+            console.error('Bulk Add Tag Error:', err);
+            setError('Could not add tag globally to selection');
+            // Revert optimistic update (simplified revert for now involves fetching)
+            await fetchData();
+        }
+    };
+
     const addTag = async (imageId: string, tag: string) => {
         const image = images.find(img => img.id === imageId);
         if (!image) return;
@@ -432,7 +457,6 @@ export const useMediaLibrary = () => {
     };
 
     const deleteTagGlobal = async (tag: string) => {
-        if (!confirm(`Are you sure you want to delete the tag "${tag}" from ALL images?`)) return;
 
         const affectedImages = images.filter(img => img.tags?.includes(tag));
         if (affectedImages.length === 0) return;
@@ -448,27 +472,9 @@ export const useMediaLibrary = () => {
         }));
 
         try {
-            // We need to update each image individually because they might have different sets of OTHER tags.
-            // Bulk update usually sets the SAME value for a field.
-            // However, our backend `bulkUpdateImages` takes `{ tags: ... }` which replaces the whole array.
-            // So we cannot just say "remove this tag".
-            // We have to calculate the new tag array for EACH image.
-            // Since `bulkUpdateImages` applies the SAME update to all IDs, we can't use it directly IF other tags differ.
-            // Wait, `bulkUpdateImages` applies the SAME `updates` object to all `ids`.
-            // If image A has [x, y] and image B has [x, z], and we want to remove x:
-            // A becomes [y], B becomes [z].
-            // We cannot use a single `bulkUpdate` call here because the resulting `tags` value differs.
-
-            // So we must update them individually or in batches by "resulting tag set" (complex).
-            // Simple approach: Promise.all with individual updates.
-
-            // Optimized: Group by resulting tag set? Rarest case.
-            // Let's just do Promise.all for now.
-
             const updatePromises = affectedImages.map(img => {
                 const newTags = (img.tags || []).filter(t => t !== tag);
                 return mediaService.bulkUpdate([img.id], { tags: newTags });
-                // Re-using bulkUpdate for single item which is fine, or create single update service.
             });
 
             await Promise.all(updatePromises);
@@ -476,6 +482,29 @@ export const useMediaLibrary = () => {
         } catch (err) {
             console.error('Global Tag Delete Error:', err);
             setError('Could not delete tag globally');
+            setImages(previousImages);
+        }
+    };
+
+    const updateImageCategories = async (imageId: string, categoryIds: string[]) => {
+        const previousImages = images;
+        setImages(prev => prev.map(img => {
+            if (img.id === imageId) {
+                const newCategories = categories.filter(c => categoryIds.includes(c.id)).map(c => ({
+                    id: c.id,
+                    name: c.name,
+                    display_order: 0
+                }));
+                return { ...img, categories: newCategories };
+            }
+            return img;
+        }));
+
+        try {
+            await mediaService.bulkUpdate([imageId], { category_ids: categoryIds } as any);
+        } catch (err) {
+            console.error('Update Categories Error:', err);
+            setError('Could not update categories');
             setImages(previousImages);
         }
     };
@@ -494,21 +523,23 @@ export const useMediaLibrary = () => {
         addTag,
         removeTag,
         deleteTagGlobal,
+        updateImageCategories,
 
         isLoading,
         error,
-        uploadFile, // Single (backward compatibility or single use)
-        uploadFiles, // Multi
+        uploadFile,
+        uploadFiles,
         deleteImage,
         reorderImages,
         refresh: fetchData,
 
-        // Bulk Selection & Actions
         selectedImageIds,
         toggleSelection,
         selectAll,
         clearSelection,
         bulkDelete,
-        bulkMove
+        bulkMove,
+        bulkAddCategories,
+        bulkAddTag
     };
 };

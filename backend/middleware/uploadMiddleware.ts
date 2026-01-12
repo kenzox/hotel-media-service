@@ -22,4 +22,27 @@ const upload = multer({
     },
 });
 
+export const handleImageUpload = (req: Request, res: any, next: any) => {
+    const uploadSingle = upload.single('image');
+
+    uploadSingle(req, res, (err: any) => {
+        if (err) {
+            console.error('Multer Upload Error:', err);
+        }
+        if (err instanceof multer.MulterError) {
+            // A Multer error occurred when uploading.
+            if (err.code === 'LIMIT_FILE_SIZE') {
+                return res.status(413).json({ error: 'File too large', details: 'Maximum file size is 10MB' });
+            }
+            return res.status(400).json({ error: 'File upload error', details: err.message });
+        } else if (err) {
+            // An unknown error occurred when uploading.
+            return res.status(400).json({ error: 'Invalid file', details: err.message });
+        }
+
+        // Everything went fine.
+        next();
+    });
+};
+
 export default upload;

@@ -84,18 +84,7 @@ export const deleteCategory = async (req: AuthenticatedRequest, res: Response): 
     }
 
     try {
-        // 1. Unlink images from this category (set category_id to NULL)
-        const { error: unlinkError } = await supabase
-            .from('images')
-            .update({ category_id: null })
-            .eq('category_id', id)
-            .eq('hotel_id', hotel_id);
 
-        if (unlinkError) {
-            console.error('Error Unlinking Images:', unlinkError);
-            res.status(500).json({ error: 'Could not unlink images from category', details: unlinkError.message });
-            return;
-        }
 
         // 2. Delete Category
         const { error: deleteError } = await supabase

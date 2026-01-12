@@ -1,7 +1,7 @@
 export interface ImageRecord {
     id: string;
     hotel_id: string;
-    category_id: string | null;
+    // category_id: string | null; // Deprecated
     tags: string[] | null;
     storage_path: string;
     public_url: string;
@@ -14,6 +14,11 @@ export interface ImageRecord {
         size: number;
         [key: string]: any;
     };
+    categories?: {
+        id: string;
+        name: string;
+        display_order: number;
+    }[];
 }
 
 export interface CategoryRecord {
