@@ -18,16 +18,14 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { ImageRecord } from '../../types';
-import { Button } from '../common/Button';
 
 // Sortable Item Component
-const SortableMediaItem = ({ id, image, onDelete, isSelected, onToggle, onRemoveTag }: {
+const SortableMediaItem = ({ id, image, isSelected, onToggle, isThumbnail }: {
     id: string,
     image: ImageRecord,
-    onDelete: (id: string) => void,
     isSelected: boolean,
     onToggle: (id: string) => void,
-    onRemoveTag: (id: string, tag: string) => void
+    isThumbnail?: boolean
 }) => {
     const {
         attributes,
@@ -48,63 +46,68 @@ const SortableMediaItem = ({ id, image, onDelete, isSelected, onToggle, onRemove
             style={style}
             {...attributes}
             {...listeners}
-            className={`group relative bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow flex flex-col ${isSelected ? 'ring-2 ring-indigo-600' : ''}`}
+            className={`group flex flex-col bg-white rounded-lg overflow-hidden shadow-md hover:shadow-lg transition-all cursor-pointer border-2 ${isSelected ? 'border-brand-500 ring-2 ring-brand-500 ring-offset-1' : 'border-transparent'}`}
+            onClick={() => onToggle(id)}
         >
-            <div className="relative aspect-square overflow-hidden rounded-t-lg bg-gray-100">
+            {/* Image Container */}
+            <div className="relative aspect-square bg-gray-100 overflow-hidden">
                 <img
                     src={image.public_url}
                     alt="Hotel Media"
                     loading="lazy"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
 
-                {/* Selection Checkbox (Top Left) */}
-                <div className="absolute top-2 left-2 z-10" onPointerDown={(e) => e.stopPropagation()}>
-                    <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => onToggle(id)}
-                        className="w-5 h-5 text-indigo-600 rounded focus:ring-indigo-500 cursor-pointer shadow-sm"
-                    />
+                {/* Selection Indicator (Top Right) */}
+                <div className="absolute top-2 right-2 z-10">
+                    <div className={`
+                        w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all duration-200
+                        ${isSelected
+                            ? 'bg-brand-500 border-brand-500 text-white shadow-md'
+                            : 'bg-black/20 border-white/80 hover:bg-black/30 backdrop-blur-md opacity-0 group-hover:opacity-100'
+                        }
+                    `}>
+                        {isSelected && (
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                            </svg>
+                        )}
+                    </div>
                 </div>
 
-                {/* Overlay Actions on Hover */}
-                <div className={`absolute inset-0 bg-black transition-all flex justify-center items-center ${isSelected ? 'bg-opacity-10 opacity-100' : 'bg-opacity-0 opacity-0 group-hover:bg-opacity-40 group-hover:opacity-100'}`}>
-                    {/* Show delete button only if not selected (or always) */}
-                    {!isSelected && (
-                        <Button
-                            variant="danger"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onDelete(image.id);
-                            }}
-                            className="text-xs px-2 py-1"
-                        >
-                            Delete
-                        </Button>
-                    )}
-                </div>
+                {/* Thumbnail Indicator (Star) - Top Left */}
+                {isThumbnail && (
+                    <div className="absolute top-2 left-2 z-10" title="Category Thumbnail">
+                        <div className="w-6 h-6 rounded-full bg-white/90 shadow-md flex items-center justify-center">
+                            <svg className="w-4 h-4 text-yellow-500 fill-current" viewBox="0 0 20 20">
+                                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                            </svg>
+                        </div>
+                    </div>
+                )}
+
+                {/* Overlay Gradient on Hover */}
+                <div className={`absolute inset-0 bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none`} />
             </div>
 
-            {/* Footer with Tags (Below Image) */}
-            <div className="p-2 min-h-[40px] bg-white rounded-b-lg">
-                <div className="flex flex-wrap gap-1">
-                    {image.tags && image.tags.length > 0 ? (
-                        image.tags.map(tag => (
-                            <span key={tag} className="bg-gray-100 text-gray-700 text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1 border border-gray-200">
-                                {tag}
-                                <button
-                                    onClick={(e) => { e.stopPropagation(); onRemoveTag(id, tag); }}
-                                    className="hover:text-red-600 font-bold leading-none text-gray-400"
-                                >
-                                    ×
-                                </button>
+            {/* Footer with Tags */}
+            <div className="p-2 bg-white min-h-[36px] flex items-center">
+                {image.tags && image.tags.length > 0 ? (
+                    <div className="flex flex-wrap gap-1">
+                        {image.tags.slice(0, 3).map(tag => (
+                            <span key={tag} className="text-[10px] text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded-md font-medium">
+                                #{tag}
                             </span>
-                        ))
-                    ) : (
-                        <span className="text-[10px] text-gray-300 italic">No tags</span>
-                    )}
-                </div>
+                        ))}
+                        {image.tags.length > 3 && (
+                            <span className="text-[10px] text-gray-400 font-medium px-1">
+                                +{image.tags.length - 3}
+                            </span>
+                        )}
+                    </div>
+                ) : (
+                    <span className="text-[10px] text-gray-300 italic">No tags</span>
+                )}
             </div>
         </div>
     );
@@ -117,9 +120,10 @@ interface MediaGridProps {
     selectedIds: Set<string>;
     onToggleSelection: (id: string) => void;
     onRemoveTag: (id: string, tag: string) => void;
+    thumbnailUrls?: Set<string>;
 }
 
-export const MediaGrid: React.FC<MediaGridProps> = ({ images, onReorder, onDelete, selectedIds, onToggleSelection, onRemoveTag }) => {
+export const MediaGrid: React.FC<MediaGridProps> = ({ images, onReorder, selectedIds, onToggleSelection, thumbnailUrls = new Set() }) => {
     const sensors = useSensors(
         useSensor(MouseSensor, {
             activationConstraint: {
@@ -165,10 +169,9 @@ export const MediaGrid: React.FC<MediaGridProps> = ({ images, onReorder, onDelet
                             key={image.id}
                             id={image.id}
                             image={image}
-                            onDelete={onDelete}
                             isSelected={selectedIds.has(image.id)}
                             onToggle={onToggleSelection}
-                            onRemoveTag={onRemoveTag}
+                            isThumbnail={image.public_url ? thumbnailUrls.has(image.public_url) : false}
                         />
                     ))}
                 </div>

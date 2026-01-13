@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useMediaLibrary } from '../hooks/useMediaLibrary';
 import { UploadZone } from '../components/media/UploadZone';
 import { MediaGrid } from '../components/media/MediaGrid';
 import { FilterBar } from '../components/media/FilterBar';
 import { CategoryManager } from '../components/media/CategoryManager';
 import { TagManager } from '../components/media/TagManager';
+import { QuickAssignDrawer } from '../components/media/QuickAssignDrawer';
 import { ImageDetailsDrawer } from '../components/media/ImageDetailsDrawer';
 import { Alert } from '../components/common/Alert';
-import { Spinner } from '../components/common/Spinner';
-import { Button } from '../components/common/Button';
 import { ConfirmModal } from '../components/common/ConfirmModal';
+
+import { Toast } from '../components/common/Toast';
 
 export const MediaGallery: React.FC = () => {
     const {
@@ -25,6 +26,8 @@ export const MediaGallery: React.FC = () => {
 
         isLoading,
         error,
+        successMessage,
+        clearSuccess,
         uploadFile,
 
         deleteImage,
@@ -34,17 +37,16 @@ export const MediaGallery: React.FC = () => {
         // Bulk
         selectedImageIds,
         toggleSelection,
-        selectAll,
         clearSelection,
-        bulkDelete,
-        bulkMove,
         updateCategory,
         addTag,
         removeTag,
         deleteTagGlobal,
         updateImageCategories,
         bulkAddCategories,
-        bulkAddTag
+        bulkAddTag,
+        bulkMove,
+        bulkDelete
     } = useMediaLibrary();
 
     const isSingleCategorySelected = selectedCategoryIds.size === 1 && !selectedCategoryIds.has('all');
@@ -88,10 +90,8 @@ export const MediaGallery: React.FC = () => {
             message: 'Are you sure you want to delete this image? This action cannot be undone.',
             isDestructive: true,
             onConfirm: async () => {
-                // Close modal immediately for better UX
                 closeConfirm();
                 await deleteImage(id);
-                // If it was selected, close drawer
                 if (selectedImageIds.has(id)) {
                     clearSelection();
                 }
@@ -108,6 +108,7 @@ export const MediaGallery: React.FC = () => {
             onConfirm: async () => {
                 await bulkDelete();
                 closeConfirm();
+                clearSelection();
             }
         });
     };
@@ -116,32 +117,37 @@ export const MediaGallery: React.FC = () => {
         if (!activeCategory || activeCategory === 'uncategorized') return;
         const image = images.find(img => img.id === imageId);
         if (image) {
-            // Confirm optimization: The user requested no double confirm for Image deletion, 
-            // but for this operation simple immediate action is fine or a toast.
-            // The prompt mentioned "set thumb".
             await updateCategory(activeCategory, { thumbnail_url: image.public_url });
-            // We can assume success for now or add a toast later.
-            // alert('Category thumbnail updated!'); 
         }
     };
 
-    const handleMoveImage = (direction: 'up' | 'down') => {
-        if (!selectedImageId || !activeCategory || activeCategory === 'uncategorized') return;
-
-        const currentIndex = images.findIndex(img => img.id === selectedImageId);
-        if (currentIndex === -1) return;
-
-        const newIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
-        if (newIndex < 0 || newIndex >= images.length) return;
-
-        const newOrder = [...images];
-        [newOrder[currentIndex], newOrder[newIndex]] = [newOrder[newIndex], newOrder[currentIndex]];
-
-        reorderImages(newOrder);
+    const handleRemoveThumbnail = async () => {
+        if (!activeCategory || activeCategory === 'uncategorized') return;
+        await updateCategory(activeCategory, { thumbnail_url: null });
     };
 
+    const isCurrentCategoryThumbnail = !!(
+        activeCategory &&
+        selectedImage &&
+        categories.find(c => c.id === activeCategory)?.thumbnail_url === selectedImage.public_url
+    );
+
+    const allThumbnailUrls = useMemo(() => {
+        return new Set(categories.map(c => c.thumbnail_url).filter(Boolean) as string[]);
+    }, [categories]);
+
     return (
-        <div className="container mx-auto px-4 py-8 relative">
+        <div
+            className={`container mx-auto px-4 py-8 relative transition-all duration-300 ${showDetails ? 'mr-[400px] w-auto' : ''}`}
+            onClick={(e) => {
+                // Clear selection if clicking the background area or grid container
+                // We check if the target is NOT an interactive element
+                const target = e.target as HTMLElement;
+                if (!target.closest('button') && !target.closest('a') && !target.closest('input') && !target.closest('[role="button"]') && !target.closest('.interactive')) {
+                    clearSelection();
+                }
+            }}
+        >
             <header className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-bold text-gray-900">Hotel Media Gallery</h1>
@@ -165,7 +171,7 @@ export const MediaGallery: React.FC = () => {
                     />
 
                     <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
-                        <CategoryManager /* Check this component first? No, I'll assume I need to standardize `CategoryManager` too if it doesn't match. Let's view `CategoryManager` first to be safe. */
+                        <CategoryManager
                             categories={categories}
                             onAddCategory={addCategory}
                             onDeleteCategory={(id) => {
@@ -213,7 +219,7 @@ export const MediaGallery: React.FC = () => {
                         onToggleCategory={toggleCategoryFilter}
                     />
 
-                    {/* Tag Filter List - Rounded Pills */}
+                    {/* Tag Filter List - Reverted to simple badges */}
                     <div className="flex flex-wrap justify-center gap-2 mb-8">
                         {Array.from(new Set(allImages.flatMap(img => img.tags || []))).sort().map(tag => {
                             const isSelected = selectedTag === tag;
@@ -222,10 +228,10 @@ export const MediaGallery: React.FC = () => {
                                     key={tag}
                                     onClick={() => setSelectedTag(isSelected ? null : tag)}
                                     className={`
-                                        px-4 py-1.5 rounded-full text-xs font-medium border transition-all duration-200
+                                        px-3 py-1 rounded-md text-xs font-medium border transition-all duration-200
                                         ${isSelected
-                                            ? 'bg-indigo-600 border-indigo-600 text-white shadow-md'
-                                            : 'bg-white border-gray-300 text-gray-600 hover:border-indigo-300 hover:bg-gray-50'
+                                            ? 'bg-gray-800 text-white border-gray-800'
+                                            : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
                                         }
                                     `}
                                 >
@@ -237,108 +243,10 @@ export const MediaGallery: React.FC = () => {
 
                     {error && <Alert type="error" message={error} />}
 
-                    {/* Bulk Action Bar - Sticky */}
-                    {selectedImageIds.size > 0 && (
-                        <div className={`sticky top-4 z-20 transition-all duration-300 transform ${selectedImageIds.size > 0 ? 'translate-y-0 opacity-100' : '-translate-y-4 opacity-0 pointer-events-none'}`}>
-                            <div className="bg-gradient-to-r from-gray-900 to-gray-800 text-white p-4 rounded-xl shadow-xl flex flex-col sm:flex-row items-center justify-between mb-6 mx-1 gap-4 overflow-hidden border border-gray-700">
-
-                                {/* Left: Selection Info */}
-                                <div className="flex items-center space-x-4 min-w-max">
-                                    <div className="bg-indigo-500 text-white text-xs font-bold px-2 py-1 rounded">
-                                        {selectedImageIds.size}
-                                    </div>
-                                    <span className="font-medium text-sm text-gray-200">Selected</span>
-                                    <div className="h-4 w-px bg-gray-600"></div>
-                                    <button onClick={selectAll} className="text-xs text-gray-400 hover:text-white transition-colors">Select All</button>
-                                    <button onClick={clearSelection} className="text-xs text-gray-400 hover:text-white transition-colors">None</button>
-                                </div>
-
-                                {/* Right: Actions */}
-                                <div className="flex items-center gap-2 flex-wrap justify-end w-full">
-                                    {/* Move Action */}
-                                    <select
-                                        className="text-sm bg-gray-700 border-none text-white rounded-lg focus:ring-2 focus:ring-indigo-500 py-1.5 pl-3 pr-8 cursor-pointer hover:bg-gray-600 transition-colors"
-                                        onChange={(e) => {
-                                            if (e.target.value) {
-                                                bulkMove(e.target.value === 'uncategorized' ? null : e.target.value);
-                                                e.target.value = '';
-                                            }
-                                        }}
-                                    >
-                                        <option value="" className="text-gray-400">Move to...</option>
-                                        <option value="uncategorized">Uncategorized</option>
-                                        {categories.map(c => (
-                                            <option key={c.id} value={c.id}>{c.name}</option>
-                                        ))}
-                                    </select>
-
-                                    {/* Add to Category Action */}
-                                    <select
-                                        className="text-sm bg-gray-700 border-none text-white rounded-lg focus:ring-2 focus:ring-indigo-500 py-1.5 pl-3 pr-8 cursor-pointer hover:bg-gray-600 transition-colors"
-                                        onChange={(e) => {
-                                            if (e.target.value) {
-                                                bulkAddCategories([e.target.value]);
-                                                e.target.value = '';
-                                            }
-                                        }}
-                                    >
-                                        <option value="" className="text-gray-400">Add to...</option>
-                                        {categories.map(c => (
-                                            <option key={c.id} value={c.id}>{c.name}</option>
-                                        ))}
-                                    </select>
-
-                                    {/* Tag Action */}
-                                    <Button
-                                        variant="secondary"
-                                        className="text-xs px-3 py-1.5 bg-gray-700 hover:bg-gray-600 border-none text-white"
-                                        onClick={() => {
-                                            const tag = prompt('Enter tag to add:');
-                                            if (tag) {
-                                                selectedImageIds.forEach(id => addTag(id, tag));
-                                                clearSelection();
-                                            }
-                                        }}
-                                    >
-                                        + Tag
-                                    </Button>
-
-                                    {/* Set Thumbnail Action (Conditional) */}
-                                    {selectedImageIds.size === 1 && isSingleCategorySelected && activeCategory && activeCategory !== 'uncategorized' && (
-                                        <Button
-                                            variant="secondary"
-                                            className="text-xs px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 border-none text-white"
-                                            onClick={() => {
-                                                const imageId = Array.from(selectedImageIds)[0];
-                                                const image = images.find(img => img.id === imageId);
-                                                if (image && activeCategory) {
-                                                    updateCategory(activeCategory, { thumbnail_url: image.public_url });
-                                                    // alert('Category thumbnail updated!'); 
-                                                    clearSelection();
-                                                }
-                                            }}
-                                        >
-                                            Set Thumb
-                                        </Button>
-                                    )}
-
-                                    <div className="h-6 w-px bg-gray-600 mx-2"></div>
-
-                                    {/* Delete Action */}
-                                    <Button
-                                        variant="danger"
-                                        onClick={handleBulkDelete}
-                                        className="text-xs px-4 py-1.5 bg-red-600 hover:bg-red-500 border-none text-white shadow-md transform hover:scale-105 transition-all"
-                                    >
-                                        Delete
-                                    </Button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
                     {isLoading && images.length === 0 ? (
-                        <Spinner />
+                        <div className="flex justify-center p-12">
+                            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-500"></div>
+                        </div>
                     ) : (
                         images.length === 0 ? (
                             <div className="flex flex-col items-center justify-center p-12 text-center bg-gray-50 rounded-lg dashed-border-2 border-gray-200 mt-10">
@@ -358,37 +266,66 @@ export const MediaGallery: React.FC = () => {
                                 selectedIds={selectedImageIds}
                                 onToggleSelection={toggleSelection}
                                 onRemoveTag={removeTag}
+                                thumbnailUrls={allThumbnailUrls}
                             />
                         )
                     )}
+
+                    {/* Quick Assign Drawer - Appears when images are selected */}
+                    <QuickAssignDrawer
+                        isOpen={selectedImageIds.size > 1}
+                        onClose={clearSelection}
+                        categories={categories}
+                        onAssign={(categoryId) => {
+                            bulkAddCategories([categoryId]);
+                            clearSelection(); // Optional: keep selection to allow multiple actions? Design implies quick assign then done.
+                        }}
+                        onMove={(categoryId) => {
+                            bulkMove(categoryId);
+                            clearSelection();
+                        }}
+                        onTag={(tag) => {
+                            bulkAddTag(tag);
+                            // Keep selection for tagging? usually yes, but for now clear to match other actions or keep consistent.
+                            // Let's keep selection for tagging maybe? No, simple flow first.
+                            clearSelection();
+                        }}
+                        onDelete={handleBulkDelete}
+                        selectedCount={selectedImageIds.size}
+                    />
+
+                    {/* Side Drawer for Single Selection Details */}
+                    <ImageDetailsDrawer
+                        isOpen={showDetails && !!selectedImage}
+                        image={selectedImage || null}
+                        onClose={() => clearSelection()}
+                        categories={categories}
+                        onUpdateCategories={updateImageCategories}
+                        onAddTag={addTag}
+                        onRemoveTag={removeTag}
+                        onDelete={handleDeleteImage}
+                        onSetThumbnail={handleSetThumbnail}
+                        onRemoveThumbnail={handleRemoveThumbnail}
+                        canSetThumbnail={isSingleCategorySelected && !!activeCategory && activeCategory !== 'uncategorized'}
+                        isCategoryThumbnail={isCurrentCategoryThumbnail}
+                    />
+
+                    {/* Global Confirmation Modal */}
+                    <ConfirmModal
+                        isOpen={confirmConfig.isOpen}
+                        onClose={closeConfirm}
+                        onConfirm={confirmConfig.onConfirm}
+                        title={confirmConfig.title}
+                        message={confirmConfig.message}
+                        isDestructive={confirmConfig.isDestructive}
+                    />
+
+                    {/* Toast Notification */}
+                    {successMessage && (
+                        <Toast message={successMessage} onClose={clearSuccess} />
+                    )}
                 </div>
             </div>
-
-            {/* Side Drawer for Single Selection */}
-            <ImageDetailsDrawer
-                isOpen={showDetails && !!selectedImage}
-                image={selectedImage || null}
-                onClose={() => clearSelection()}
-                categories={categories}
-                onUpdateCategories={updateImageCategories}
-                onAddTag={addTag}
-                onRemoveTag={removeTag}
-                onDelete={handleDeleteImage}
-                onMove={handleMoveImage}
-                canMove={isSingleCategorySelected && !!activeCategory && activeCategory !== 'uncategorized'}
-                onSetThumbnail={handleSetThumbnail}
-                canSetThumbnail={isSingleCategorySelected && !!activeCategory && activeCategory !== 'uncategorized'}
-            />
-
-            {/* Global Confirmation Modal */}
-            <ConfirmModal
-                isOpen={confirmConfig.isOpen}
-                onClose={closeConfirm}
-                onConfirm={confirmConfig.onConfirm}
-                title={confirmConfig.title}
-                message={confirmConfig.message}
-                isDestructive={confirmConfig.isDestructive}
-            />
         </div>
     );
 };

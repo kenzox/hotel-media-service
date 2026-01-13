@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-01-13
+
+### Added
+- **User Feedback**:
+    - **Toast Notifications**: Implemented a global toast system to provide visual feedback for actions like uploading, deleting, and updating images or categories.
+    - **Visual Indicators**: Added a **Yellow Star** icon to images that are set as category thumbnails in the main grid view.
+- **Thumbnail Management**:
+    - **Unset Thumbnail**: Added the ability to unset a category thumbnail directly from the image details drawer.
+    - **Live Updates**: Enhanced state management to immediately reflect thumbnail changes in the UI.
+
+### Changed
+- **UI Refinements**:
+    - **Compact Design**: Reduced the height of the image card footer and adjusted text sizes for a cleaner look.
+    - **Non-Blocking Interactions**: Removed blocking backdrops from `ImageDetailsDrawer` and `QuickAssignDrawer` to allow fluid interaction with the gallery.
+    - **Smart Drawer**: `QuickAssignDrawer` now only appears when multiple images are selected, preventing UI clutter.
+- **Interaction Logic**:
+    - **Click-to-Clear**: Improved the background click handler to reliably clear selections without interfering with interactive elements.
+
 ## [Unreleased] - 2024-01-12
 
 ### Added
