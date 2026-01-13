@@ -34,6 +34,14 @@ export const useMediaLibrary = () => {
         }
     }, []);
 
+    const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+    const showSuccess = (msg: string) => {
+        setSuccessMessage(msg);
+    };
+
+    const clearSuccess = () => setSuccessMessage(null);
+
     const uploadFile = async (file: File, customCategoryIds?: string[]) => {
         setIsLoading(true);
         setError(null);
@@ -48,6 +56,7 @@ export const useMediaLibrary = () => {
 
             await mediaService.uploadImage(file, targetCategoryIds);
             await fetchData();
+            showSuccess('Image uploaded successfully');
             return { success: true };
         } catch (err: any) {
             let msg = 'Upload failed';
@@ -84,6 +93,7 @@ export const useMediaLibrary = () => {
             // Refresh categories
             const cats = await categoryService.getCategories();
             setCategories(cats);
+            showSuccess('Category created');
             return true;
         } catch (err: any) {
             console.error('Category Creation Error:', err);
@@ -106,6 +116,7 @@ export const useMediaLibrary = () => {
                 if (newSet.size === 0) newSet.add('all');
                 setSelectedCategoryIds(newSet);
             }
+            showSuccess('Category deleted');
         } catch (err: any) {
             console.error('Category Deletion Error:', err);
             setCategories(previousCategories);
@@ -130,6 +141,7 @@ export const useMediaLibrary = () => {
         try {
             await mediaService.deleteImage(id);
             console.log("Image successfully deleted:", id);
+            showSuccess('Image deleted');
         } catch (err: any) {
             console.error("Error during deletion:", err);
             setImages(previousImages);
@@ -286,6 +298,9 @@ export const useMediaLibrary = () => {
             }
 
             await fetchData();
+            if (successCount > 0) {
+                showSuccess(`Successfully uploaded ${successCount} images`);
+            }
             return { success: failCount === 0, successCount, failCount };
         } catch (err: any) {
             const msg = err.response?.data?.error || 'General upload error';
@@ -325,6 +340,7 @@ export const useMediaLibrary = () => {
 
         try {
             await mediaService.bulkDelete(idsToDelete);
+            showSuccess(`Deleted ${idsToDelete.length} images`);
         } catch (err: any) {
             console.error('Bulk Delete Error:', err);
             setImages(previousImages);
@@ -342,6 +358,7 @@ export const useMediaLibrary = () => {
         try {
             await mediaService.bulkUpdate(idsToUpdate, { category_ids: targetCategoryId ? [targetCategoryId] : [] } as any);
             await fetchData();
+            showSuccess('Images moved successfully');
         } catch (err: any) {
             console.error('Bulk Move Error:', err);
             setError('Bulk move operation failed.');
@@ -359,6 +376,7 @@ export const useMediaLibrary = () => {
             await mediaService.bulkAddCategories(ids, categoryIds);
             await fetchData();
             setSelectedImageIds(new Set()); // Optional: clear selection after action
+            showSuccess('Categories added to images');
         } catch (err: any) {
             console.error('Bulk Add Categories Error:', err);
             setError('Bulk add categories failed.');
@@ -368,7 +386,18 @@ export const useMediaLibrary = () => {
     const updateCategory = async (id: string, updates: Partial<CategoryRecord>) => {
         try {
             await categoryService.updateCategory(id, updates);
+            // Optimistic update
             setCategories(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c));
+
+            // Force refresh to ensure data consistency
+            const cats = await categoryService.getCategories();
+            setCategories(cats);
+
+            if (updates.thumbnail_url !== undefined) {
+                showSuccess('Category thumbnail updated');
+            } else {
+                showSuccess('Category updated');
+            }
         } catch (err) {
             console.error('Category update error:', err);
             setError('Category could not be updated');
@@ -406,6 +435,7 @@ export const useMediaLibrary = () => {
                 return mediaService.bulkUpdate([id], { tags: newTags });
             });
             await Promise.all(updatePromises);
+            showSuccess(`Tag "${tag}" added`);
         } catch (err: any) {
             console.error('Bulk Add Tag Error:', err);
             setError('Could not add tag globally to selection');
@@ -428,6 +458,7 @@ export const useMediaLibrary = () => {
 
         try {
             await mediaService.bulkUpdate([imageId], { tags: newTags });
+            showSuccess('Tag added');
         } catch (err) {
             console.error('Add Tag Error:', err);
             setError('Could not add tag');
@@ -448,6 +479,7 @@ export const useMediaLibrary = () => {
 
         try {
             await mediaService.bulkUpdate([imageId], { tags: newTags });
+            showSuccess('Tag removed');
         } catch (err) {
             console.error('Remove Tag Error:', err);
             setError('Could not remove tag');
@@ -478,7 +510,7 @@ export const useMediaLibrary = () => {
             });
 
             await Promise.all(updatePromises);
-
+            showSuccess(`Tag "${tag}" deleted globally`);
         } catch (err) {
             console.error('Global Tag Delete Error:', err);
             setError('Could not delete tag globally');
@@ -502,6 +534,7 @@ export const useMediaLibrary = () => {
 
         try {
             await mediaService.bulkUpdate([imageId], { category_ids: categoryIds } as any);
+            showSuccess('Categories updated');
         } catch (err) {
             console.error('Update Categories Error:', err);
             setError('Could not update categories');
@@ -527,6 +560,8 @@ export const useMediaLibrary = () => {
 
         isLoading,
         error,
+        successMessage,
+        clearSuccess,
         uploadFile,
         uploadFiles,
         deleteImage,

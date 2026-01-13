@@ -1,6 +1,5 @@
 
 import React, { useState, useRef } from 'react';
-import { Button } from '../common/Button';
 import type { CategoryRecord } from '../../types';
 
 interface UploadResult {
@@ -33,6 +32,8 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
     const [files, setFiles] = useState<FileStatus[]>([]);
     const [isUploading, setIsUploading] = useState(false);
     const [isDragOver, setIsDragOver] = useState(false);
+    const [isBatchCategorizationEnabled, setIsBatchCategorizationEnabled] = useState(true);
+    const [categorySearch, setCategorySearch] = useState('');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const handleFileSelect = (newFilesList: File[]) => {
@@ -88,128 +89,191 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         if (onUploadComplete) onUploadComplete();
     };
 
+    const handleRemoveFile = (index: number) => {
+        setFiles(prev => prev.filter((_, i) => i !== index));
+    };
+
+    const filteredCategories = categories.filter(c =>
+        c.name.toLowerCase().includes(categorySearch.toLowerCase())
+    );
+
     const pendingCount = files.filter(f => f.status === 'pending').length;
-    const successCount = files.filter(f => f.status === 'success').length;
-    const errorCount = files.filter(f => f.status === 'error').length;
 
     return (
-        <div
-            className={`bg-white p-6 rounded-xl shadow-sm mb-6 border-2 border-dashed transition-colors duration-200
-                ${isDragOver ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200 hover:border-indigo-200'}`}
-            onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
-            onDragLeave={() => setIsDragOver(false)}
-            onDrop={handleDrop}
-        >
-            <div className="flex justify-between items-start mb-4">
-                <h3 className="text-lg font-bold text-gray-800">Upload Media</h3>
-                <span className="text-[10px] bg-green-100 text-green-700 px-2 py-1 rounded-full font-medium border border-green-200">
-                    Auto-optimized for Web
-                </span>
+        <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+            {/* Header Section */}
+            <div className="bg-brand-50/50 p-6 border-b border-gray-100 flex justify-between items-center">
+                <h2 className="text-lg font-bold text-gray-900">
+                    Bulk Upload
+                </h2>
+                {pendingCount > 0 && (
+                    <span className="bg-brand-100 text-brand-700 text-xs px-2 py-1 rounded-full font-bold">
+                        {pendingCount} Pending
+                    </span>
+                )}
             </div>
 
-            {/* Merged Category Toggles */}
-            {categories.length > 0 && onToggleUploadCategory && (
-                <div className="mb-4 bg-gray-50 p-3 rounded-lg border border-gray-100">
-                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-                        Add to Categories
-                    </p>
-                    <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto custom-scrollbar">
-                        {categories.map(cat => (
-                            <label
-                                key={cat.id}
-                                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-md border text-xs font-medium cursor-pointer select-none transition-all
-                                ${uploadCategoryIds.has(cat.id)
-                                        ? 'bg-indigo-600 border-indigo-600 text-white'
-                                        : 'bg-white border-gray-200 text-gray-600 hover:border-indigo-300'
-                                    }`}
-                            >
-                                <input
-                                    type="checkbox"
-                                    className="hidden"
-                                    checked={uploadCategoryIds.has(cat.id)}
-                                    onChange={() => onToggleUploadCategory(cat.id)}
-                                />
-                                <span>{cat.name}</span>
-                            </label>
-                        ))}
+            <div className="p-6 space-y-8">
+                {/* Drop Zone */}
+                <div
+                    className={`
+                        relative overflow-hidden rounded-2xl transition-all duration-300
+                        h-48 flex flex-col items-center justify-center text-center
+                        border-2 border-dashed group
+                        ${isDragOver
+                            ? 'bg-brand-50 border-brand-500 scale-[1.01]'
+                            : 'bg-gray-50 border-gray-200 hover:border-brand-300 hover:bg-brand-50/30'
+                        }
+                    `}
+                    onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
+                    onDragLeave={() => setIsDragOver(false)}
+                    onDrop={handleDrop}
+                    onClick={() => fileInputRef.current?.click()}
+                >
+                    <div className="z-10 pointer-events-none transition-transform group-hover:scale-105 duration-300">
+                        <div className="flex justify-center mb-3 text-gray-400 group-hover:text-brand-500 transition-colors">
+                            <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                            </svg>
+                        </div>
+                        <p className="text-sm font-medium text-gray-600">Drag files here or click to upload</p>
                     </div>
-                    <p className="text-[10px] text-gray-400 mt-1 italic">
-                        {uploadCategoryIds.size === 0 ? "Uploading to 'Uncategorized'" : `${uploadCategoryIds.size} categories selected`}
-                    </p>
+
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleFileChange}
+                        className="hidden"
+                    />
                 </div>
-            )}
 
-            <div className="flex flex-col items-center gap-4 py-6 border-2 border-dashed border-gray-100 rounded-lg bg-white/50">
-                <div className="text-center">
-                    <p className="text-sm font-medium text-gray-700">Drag & drop files here</p>
-                    <p className="text-xs text-gray-400 mt-1">or click to browse</p>
-                </div>
+                {/* Batch Categorization - Integrated */}
+                {onToggleUploadCategory && categories.length > 0 && (
+                    <div>
+                        <div className="flex justify-between items-center mb-3">
+                            <div className="flex items-center gap-2">
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="sr-only peer"
+                                        checked={isBatchCategorizationEnabled}
+                                        onChange={(e) => setIsBatchCategorizationEnabled(e.target.checked)}
+                                    />
+                                    <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-brand-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-600"></div>
+                                </label>
+                                <span className="text-sm font-medium text-gray-700">Auto-assign Categories</span>
+                            </div>
+                        </div>
 
-                <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={handleFileChange}
-                    className="hidden"
-                />
+                        {isBatchCategorizationEnabled && (
+                            <div className="animate-fade-in bg-gray-50 rounded-xl p-4 border border-gray-100">
+                                <input
+                                    type="text"
+                                    placeholder="Search categories..."
+                                    value={categorySearch}
+                                    onChange={(e) => setCategorySearch(e.target.value)}
+                                    className="w-full bg-white border border-gray-200 rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 mb-3"
+                                />
+                                <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto custom-scrollbar">
+                                    {filteredCategories.map(cat => (
+                                        <button
+                                            key={cat.id}
+                                            onClick={() => onToggleUploadCategory(cat.id)}
+                                            className={`
+                                                px-2.5 py-1 rounded-md text-xs font-medium transition-all
+                                                ${uploadCategoryIds.has(cat.id)
+                                                    ? 'bg-brand-500 text-white shadow-sm'
+                                                    : 'bg-white text-gray-600 border border-gray-200 hover:border-gray-300'
+                                                }
+                                            `}
+                                        >
+                                            {cat.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
 
-                <div className="flex gap-2">
-                    <Button
-                        variant="secondary"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={isUploading}
-                    >
-                        Browse Files
-                    </Button>
-                    {files.length > 0 && (
-                        <Button
-                            onClick={handleUpload}
-                            disabled={isUploading || pendingCount === 0}
-                            isLoading={isUploading}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white"
-                        >
-                            {isUploading ? 'Uploading...' : `Upload ${pendingCount} Files`}
-                        </Button>
-                    )}
-                </div>
-            </div>
+                {/* Active Uploads List */}
+                {files.length > 0 && (
+                    <div className="border-t border-gray-100 pt-6">
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="text-sm font-bold text-gray-900">Upload Queue ({files.length})</h3>
+                            <div className="flex gap-2">
+                                <button
+                                    onClick={() => setFiles([])}
+                                    className="text-gray-400 hover:text-gray-600 text-xs font-medium px-2 py-1"
+                                >
+                                    Clear
+                                </button>
+                                {pendingCount > 0 && !isUploading && (
+                                    <button
+                                        onClick={handleUpload}
+                                        className="bg-brand-600 hover:bg-brand-700 text-white text-xs px-4 py-1.5 rounded-lg font-bold shadow-sm transition-transform active:scale-95"
+                                    >
+                                        Start Upload
+                                    </button>
+                                )}
+                            </div>
+                        </div>
 
-            {/* File List */}
-            {files.length > 0 && (
-                <div className="mt-4 border rounded-lg overflow-hidden max-h-48 overflow-y-auto">
-                    <table className="min-w-full divide-y divide-gray-100">
-                        <tbody className="bg-white divide-y divide-gray-50">
+                        <div className="space-y-2 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
                             {files.map((item, index) => (
-                                <tr key={index}>
-                                    <td className="px-3 py-2 text-xs text-gray-700 truncate max-w-[120px]">{item.file.name}</td>
-                                    <td className="px-3 py-2 text-xs text-gray-400">{(item.file.size / 1024).toFixed(0)} KB</td>
-                                    <td className="px-3 py-2 text-xs text-right font-medium">
-                                        {item.status === 'pending' && <span className="text-gray-400">Wait</span>}
-                                        {item.status === 'uploading' && <span className="text-blue-500">Up...</span>}
-                                        {item.status === 'success' && <span className="text-green-500">Done</span>}
-                                        {item.status === 'error' && (
-                                            <div className="flex flex-col items-end">
-                                                <span className="text-red-600 font-bold text-xs">Failed</span>
-                                                <span className="text-[10px] text-red-500 text-right w-full leading-tight" title={item.error}>
-                                                    {item.error}
-                                                </span>
+                                <div key={index} className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded-lg group transition-colors">
+                                    <div className="w-10 h-10 bg-gray-100 rounded-md overflow-hidden flex-shrink-0 relative">
+                                        <img
+                                            src={URL.createObjectURL(item.file)}
+                                            alt=""
+                                            className="w-full h-full object-cover"
+                                            onLoad={(e) => URL.revokeObjectURL((e.target as HTMLImageElement).src)}
+                                        />
+                                        {item.status === 'success' && (
+                                            <div className="absolute inset-0 bg-green-500/20 flex items-center justify-center">
+                                                <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
                                             </div>
                                         )}
-                                    </td>
-                                </tr>
+                                        {item.status === 'error' && (
+                                            <div className="absolute inset-0 bg-red-500/20 flex items-center justify-center">
+                                                <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex justify-between">
+                                            <p className="text-xs font-medium text-gray-700 truncate max-w-[150px]">{item.file.name}</p>
+                                            <span className="text-[10px] text-gray-400">{(item.file.size / 1024 / 1024).toFixed(1)} MB</span>
+                                        </div>
+                                        <div className="h-1 bg-gray-100 rounded-full mt-1.5 overflow-hidden">
+                                            <div
+                                                className={`h-full rounded-full transition-all duration-300 ${item.status === 'success' ? 'bg-green-500 w-full' :
+                                                        item.status === 'error' ? 'bg-red-500 w-full' :
+                                                            item.status === 'uploading' ? 'bg-brand-500 w-2/3 animate-pulse' :
+                                                                'bg-gray-200 w-0'
+                                                    }`}
+                                            />
+                                        </div>
+                                        {item.status === 'error' && (
+                                            <p className="text-[10px] text-red-500 mt-0.5">{item.error}</p>
+                                        )}
+                                    </div>
+                                    {item.status !== 'uploading' && (
+                                        <button
+                                            onClick={() => handleRemoveFile(index)}
+                                            className="text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all p-1"
+                                        >
+                                            ×
+                                        </button>
+                                    )}
+                                </div>
                             ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
-
-            {(successCount > 0 || errorCount > 0) && !isUploading && (
-                <div className="mt-2 text-xs text-right">
-                    {successCount > 0 && <span className="text-green-600 mr-2">{successCount} success</span>}
-                    {errorCount > 0 && <span className="text-red-600">{errorCount} failed</span>}
-                </div>
-            )}
+                        </div>
+                    </div>
+                )}
+            </div>
         </div>
     );
 };

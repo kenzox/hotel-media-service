@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import type { ImageRecord, CategoryRecord } from '../../types';
-import { Button } from '../common/Button';
 
 interface ImageDetailsDrawerProps {
     image: ImageRecord | null;
@@ -11,10 +10,10 @@ interface ImageDetailsDrawerProps {
     onAddTag: (imageId: string, tag: string) => Promise<void>;
     onRemoveTag: (imageId: string, tag: string) => Promise<void>;
     onDelete: (imageId: string) => void;
-    onMove?: (direction: 'up' | 'down') => void;
-    canMove?: boolean;
     onSetThumbnail?: (imageId: string) => void;
+    onRemoveThumbnail?: () => void;
     canSetThumbnail?: boolean;
+    isCategoryThumbnail?: boolean;
 }
 
 export const ImageDetailsDrawer: React.FC<ImageDetailsDrawerProps> = ({
@@ -26,15 +25,13 @@ export const ImageDetailsDrawer: React.FC<ImageDetailsDrawerProps> = ({
     onAddTag,
     onRemoveTag,
     onDelete,
-    onMove,
-    canMove = false,
     onSetThumbnail,
-    canSetThumbnail = false
+    onRemoveThumbnail,
+    canSetThumbnail = false,
+    isCategoryThumbnail = false
 }) => {
     const [newTag, setNewTag] = useState('');
 
-    // If drawer is closed or no image, return null (but keep transition logic if using CSS transitions, 
-    // for now simple conditional render or fixed position hidden)
     if (!isOpen || !image) return null;
 
     const currentCategoryIds = image.categories?.map(c => c.id) || [];
@@ -58,138 +55,132 @@ export const ImageDetailsDrawer: React.FC<ImageDetailsDrawerProps> = ({
     };
 
     return (
-        <div className="fixed inset-y-0 left-0 w-96 bg-white shadow-xl z-[60] overflow-y-auto border-r border-gray-200 p-6 transform transition-transform duration-300 ease-in-out">
-            <div className="flex justify-between items-start mb-6">
-                <h2 className="text-xl font-bold text-gray-800">Image Details</h2>
-                <button
-                    onClick={onClose}
-                    className="text-gray-400 hover:text-gray-600 focus:outline-none"
-                >
-                    <span className="text-2xl">&times;</span>
-                </button>
-            </div>
-
-            <div className="mb-6">
-                <img
-                    src={image.public_url}
-                    alt="Preview"
-                    className="w-full h-auto rounded-lg shadow-sm bg-gray-100"
-                />
-            </div>
-
-            {canMove && onMove && (
-                <div className="mb-6 flex gap-2">
-                    <Button
-                        variant="secondary"
-                        onClick={() => onMove('up')}
-                        className="flex-1 flex justify-center items-center text-sm py-2"
-                        title="Move Image Up"
-                    >
-                        ↑ Move Up
-                    </Button>
-                    <Button
-                        variant="secondary"
-                        onClick={() => onMove('down')}
-                        className="flex-1 flex justify-center items-center text-sm py-2"
-                        title="Move Image Down"
-                    >
-                        ↓ Move Down
-                    </Button>
-                </div>
-            )}
-
-            <div className="space-y-6">
-                {/* Categories */}
-                <div>
-                    <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2">Categories</h3>
-                    <div className="space-y-2 max-h-40 overflow-y-auto border rounded p-2 bg-gray-50">
-                        {categories.map(category => (
-                            <label key={category.id} className="flex items-center space-x-2 cursor-pointer p-1 hover:bg-gray-100 rounded">
-                                <input
-                                    type="checkbox"
-                                    checked={currentCategoryIds.includes(category.id)}
-                                    onChange={() => handleCategoryToggle(category.id)}
-                                    className="rounded text-indigo-600 focus:ring-indigo-500"
-                                />
-                                <span className="text-sm text-gray-700">{category.name}</span>
-                            </label>
-                        ))}
-                    </div>
+        <div className="relative z-[60]">
+            {/* Drawer */}
+            <div className="fixed inset-y-0 right-0 w-[400px] bg-white shadow-2xl overflow-y-auto transform transition-transform duration-300 ease-in-out border-l border-gray-200">
+                {/* Header */}
+                <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50 sticky top-0 z-10">
+                    <h3 className="font-bold text-gray-800">Image Details</h3>
+                    <button onClick={onClose} className="p-2 hover:bg-gray-200 rounded-full transition-colors text-gray-500">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
                 </div>
 
-                {/* Tags */}
-                <div>
-                    <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2">Tags</h3>
-                    <div className="flex flex-wrap gap-2 mb-3">
-                        {image.tags?.map(tag => (
-                            <span key={tag} className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                {tag}
-                                <button
-                                    onClick={() => onRemoveTag(image.id, tag)}
-                                    className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full text-blue-400 hover:bg-blue-200 hover:text-blue-600 focus:outline-none"
-                                >
-                                    &times;
-                                </button>
-                            </span>
-                        ))}
-                        {(!image.tags || image.tags.length === 0) && (
-                            <span className="text-sm text-gray-400 italic">No tags</span>
-                        )}
-                    </div>
-                    <form onSubmit={handleAddTag} className="flex gap-2">
-                        <input
-                            type="text"
-                            value={newTag}
-                            onChange={(e) => setNewTag(e.target.value)}
-                            placeholder="Add tag..."
-                            className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
+                <div className="p-5 space-y-6">
+                    {/* Preview */}
+                    <div className="aspect-video bg-gray-100 rounded-lg overflow-hidden border border-gray-200">
+                        <img
+                            src={image.public_url}
+                            alt="Preview"
+                            className="w-full h-full object-contain"
                         />
-                        <Button type="submit" variant="secondary" className="px-3 py-1 text-sm">Add</Button>
-                    </form>
-                </div>
+                    </div>
 
-                {/* Metadata */}
-                <div>
-                    <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2">Metadata</h3>
-                    <div className="bg-gray-50 rounded p-3 text-sm text-gray-600 space-y-1">
-                        <div className="flex justify-between">
-                            <span>Size:</span>
-                            <span className="font-mono">{image.metadata?.size ? (image.metadata.size / 1024).toFixed(1) + ' KB' : 'N/A'}</span>
+                    {/* Info */}
+                    <div className="space-y-3 p-4 bg-gray-50 rounded-lg">
+                        <div className="flex justify-between text-sm">
+                            <span className="text-gray-500">File Name:</span>
+                            <span className="font-medium text-gray-900 truncate max-w-[200px]" title={image.storage_path}>{image.storage_path.split('/').pop()}</span>
                         </div>
-                        <div className="flex justify-between">
-                            <span>Dimensions:</span>
-                            <span className="font-mono">{image.metadata?.width} x {image.metadata?.height}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span>Format:</span>
-                            <span className="uppercase">{image.metadata?.format || 'N/A'}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span>Uploaded:</span>
-                            <span>{new Date(image.created_at!).toLocaleDateString()}</span>
+                        {image.created_at && (
+                            <div className="flex justify-between text-sm">
+                                <span className="text-gray-500">Uploaded:</span>
+                                <span className="font-medium text-gray-900">{new Date(image.created_at).toLocaleDateString()}</span>
+                            </div>
+                        )}
+                        <div className="flex justify-between text-sm">
+                            <span className="text-gray-500">Size:</span>
+                            <span className="font-medium text-gray-900">{((image.metadata?.size || 0) / 1024).toFixed(1)} KB</span>
                         </div>
                     </div>
-                </div>
 
-                {/* Actions */}
-                <div className="pt-4 border-t border-gray-200 space-y-3">
-                    {canSetThumbnail && onSetThumbnail && (
-                        <Button
-                            variant="secondary"
-                            onClick={() => onSetThumbnail(image.id)}
-                            className="w-full justify-center bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border-indigo-200"
+                    {/* Categories */}
+                    <div>
+                        <h4 className="font-bold text-gray-800 mb-2 text-sm">Categories</h4>
+                        <div className="flex flex-wrap gap-2">
+                            {categories.map(cat => (
+                                <button
+                                    key={cat.id}
+                                    onClick={() => handleCategoryToggle(cat.id)}
+                                    className={`
+                                        px-3 py-1.5 rounded-md text-sm border transition-all
+                                        ${currentCategoryIds.includes(cat.id)
+                                            ? 'bg-brand-50 border-brand-200 text-brand-700 font-medium'
+                                            : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
+                                        }
+                                    `}
+                                >
+                                    {cat.name}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Tags */}
+                    <div>
+                        <h4 className="font-bold text-gray-800 mb-2 text-sm">Tags</h4>
+                        <div className="flex flex-wrap gap-2 mb-3">
+                            {image.tags?.map(tag => (
+                                <span key={tag} className="bg-white border border-gray-200 text-gray-700 px-2 py-1 rounded text-sm flex items-center gap-1">
+                                    {tag}
+                                    <button
+                                        onClick={() => onRemoveTag(image.id, tag)}
+                                        className="hover:text-red-500 font-bold ml-1 text-gray-400"
+                                    >
+                                        &times;
+                                    </button>
+                                </span>
+                            ))}
+                        </div>
+                        <form onSubmit={handleAddTag} className="flex gap-2">
+                            <input
+                                type="text"
+                                value={newTag}
+                                onChange={(e) => setNewTag(e.target.value)}
+                                className="flex-1 bg-white border border-gray-300 rounded px-3 py-1.5 text-sm focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none"
+                                placeholder="Add tag..."
+                            />
+                            <button
+                                type="submit"
+                                disabled={!newTag.trim()}
+                                className="bg-gray-800 text-white px-3 py-1.5 rounded text-sm hover:bg-gray-700 disabled:opacity-50"
+                            >
+                                Add
+                            </button>
+                        </form>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="pt-4 border-t border-gray-100 space-y-2">
+                        {canSetThumbnail && onSetThumbnail && (
+                            isCategoryThumbnail ? (
+                                <button
+                                    onClick={() => onRemoveThumbnail && onRemoveThumbnail()}
+                                    className="w-full bg-yellow-50 text-yellow-700 border border-yellow-200 px-4 py-2 rounded-lg text-sm font-medium hover:bg-yellow-100 transition-colors flex items-center justify-center gap-2"
+                                >
+                                    <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20">
+                                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                                    </svg>
+                                    Unset Category Thumbnail
+                                </button>
+                            ) : (
+                                <button
+                                    onClick={() => onSetThumbnail(image.id)}
+                                    className="w-full bg-blue-50 text-blue-600 px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-100 transition-colors"
+                                >
+                                    Set as Category Thumbnail
+                                </button>
+                            )
+                        )}
+                        <button
+                            onClick={() => onDelete(image.id)}
+                            className="w-full bg-red-50 text-red-600 px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-100 transition-colors"
                         >
-                            Set as Category Thumbnail
-                        </Button>
-                    )}
-
-                    <Button
-                        variant="danger"
-                        onClick={() => onDelete(image.id)}
-                        className="w-full justify-center"
-                    >
-                        Delete Image
-                    </Button>
+                            Delete Image
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

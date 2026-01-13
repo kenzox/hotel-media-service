@@ -1,5 +1,4 @@
 import React from 'react';
-
 import type { CategoryRecord } from '../../types';
 
 interface FilterBarProps {
@@ -9,55 +8,57 @@ interface FilterBarProps {
 }
 
 export const FilterBar: React.FC<FilterBarProps> = ({ categories, selectedCategoryIds, onToggleCategory }) => {
-    const isAll = selectedCategoryIds.has('all');
-
     return (
-        <div className="flex flex-wrap items-center justify-center mb-6">
-            <div className="inline-flex shadow-sm rounded-md" role="group">
+        <div className="flex flex-wrap gap-2 mb-6 justify-center">
+            <div className="inline-flex rounded-md shadow-sm" role="group">
                 <button
                     onClick={() => onToggleCategory('all')}
                     className={`
-                        px-6 py-3 text-sm font-medium border border-gray-300 rounded-l-lg
-                        transition-colors duration-200 focus:z-10 focus:ring-2 focus:ring-indigo-500
-                        ${isAll
-                            ? 'bg-gray-800 text-white border-gray-800'
-                            : 'bg-white text-gray-700 hover:bg-gray-50'
+                        px-4 py-2 text-sm font-medium border first:rounded-l-lg
+                        ${selectedCategoryIds.has('all')
+                            ? 'bg-brand-600 text-white border-brand-600 z-10'
+                            : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
                         }
                     `}
                 >
                     All
                 </button>
 
-                {categories.map((cat, index) => {
-                    const isSelected = selectedCategoryIds.has(cat.id);
-                    const isLast = index === categories.length - 1;
+                {categories.map((category) => (
+                    <button
+                        key={category.id}
+                        onClick={() => onToggleCategory(category.id)}
+                        className={`
+                            px-4 py-2 text-sm font-medium border -ml-px flex items-center gap-2
+                            ${selectedCategoryIds.has(category.id)
+                                ? 'bg-brand-600 text-white border-brand-600 z-10'
+                                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                            }
+                        `}
+                    >
+                        {category.thumbnail_url && (
+                            <img
+                                src={category.thumbnail_url}
+                                alt=""
+                                className="w-5 h-5 rounded-full object-cover border border-white/50"
+                            />
+                        )}
+                        {category.name}
+                    </button>
+                ))}
 
-                    return (
-                        <button
-                            key={cat.id}
-                            onClick={() => onToggleCategory(cat.id)}
-                            className={`
-                                px-4 py-3 text-sm font-medium border-t border-b border-r border-gray-300
-                                transition-colors duration-200 focus:z-10 focus:ring-2 focus:ring-indigo-500
-                                flex items-center gap-2
-                                ${isLast ? 'rounded-r-lg' : ''}
-                                ${isSelected
-                                    ? 'bg-gray-800 text-white border-gray-800'
-                                    : 'bg-white text-gray-700 hover:bg-gray-50'
-                                }
-                            `}
-                        >
-                            {cat.thumbnail_url && (
-                                <img
-                                    src={cat.thumbnail_url}
-                                    alt=""
-                                    className="w-5 h-5 rounded-full object-cover border border-white/50"
-                                />
-                            )}
-                            {cat.name}
-                        </button>
-                    );
-                })}
+                <button
+                    onClick={() => onToggleCategory('uncategorized')}
+                    className={`
+                        px-4 py-2 text-sm font-medium border -ml-px last:rounded-r-lg
+                        ${selectedCategoryIds.has('uncategorized')
+                            ? 'bg-brand-600 text-white border-brand-600 z-10'
+                            : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                        }
+                    `}
+                >
+                    Uncategorized
+                </button>
             </div>
         </div>
     );
